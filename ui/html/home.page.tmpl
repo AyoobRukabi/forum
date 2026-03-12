@@ -1,0 +1,33 @@
+{{template "base" .}}
+
+{{define "title"}}Home{{end}}
+
+{{define "main"}}
+    <h2>Latest Book Discussions</h2>
+    {{if .Posts}}
+        {{range .Posts}}
+            <article class="post">
+                <header>
+                    <h3><a href="/post/view?id={{.ID}}">{{.Title}}</a></h3>
+                    <p>By <strong>{{.AuthorName}}</strong></p>
+                </header>
+                
+                <div class="content">
+                    {{.Content}}
+                </div>
+
+                <div class="metadata">
+                    <p>Categories: 
+                        {{range .Categories}}
+                            <span class="badge">{{.Name}}</span>
+                        {{end}}
+                    </p>
+                    <p>Score: <strong>{{.TotalScore}}</strong></p>
+                </div>
+            </article>
+            <hr>
+        {{end}}
+    {{else}}
+        <p>No posts yet. Be the first to start a discussion!</p>
+    {{end}}
+{{end}}

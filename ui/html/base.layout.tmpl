@@ -1,0 +1,38 @@
+{{define "base"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{template "title" .}} - Literary Lions</title>
+    <link rel="stylesheet" href="/static/css/main.css">
+</head>
+<body>
+    <header>
+        <h1><a href="/">Literary Lions Forum</a></h1>
+    </header>
+    
+    <nav>
+        <div>
+            <a href="/">Home</a>
+            {{if .AuthenticatedUser}}
+                <a href="/post/create">Create Post</a>
+                <form action="/user/logout" method="POST" style="display:inline;">
+                    <button>Logout ({{.AuthenticatedUser.Username}})</button>
+                </form>
+            {{else}}
+                <a href="/user/signup">Signup</a>
+                <a href="/user/login">Login</a>
+            {{end}}
+        </div>
+    </nav>
+
+    <main>
+        {{template "main" .}}
+    </main>
+
+    <footer>
+        <p>Built for the Literary Lions Community &copy; 2024</p>
+    </footer>
+</body>
+</html>
+{{end}}
