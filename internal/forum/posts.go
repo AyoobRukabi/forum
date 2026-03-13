@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"literary-lions/internal/middleware"
-	"log" // <-- Added for debugging database errors
+	"log"
 	"net/http"
 	"strconv"
 )
@@ -36,14 +36,25 @@ func GetPosts(db *sql.DB, currentUserID int64, limit int) ([]PostDTO, error) {
 	var posts []PostDTO
 	for rows.Next() {
 		var p PostDTO
-		err := rows.Scan(&p.ID, &p.Title, &p.Content, &p.CreatedAt, &p.AuthorName, &p.TotalScore, &p.UserVote, &p.CategoriesJSON)
+		var categoriesStr string   // Safe string buffer
+		var userVote sql.NullInt64 // Safe NULL handler
+
+		// Notice we scan into our safe variables at the end!
+		err := rows.Scan(&p.ID, &p.Title, &p.Content, &p.CreatedAt, &p.AuthorName, &p.TotalScore, &userVote, &categoriesStr)
 		if err != nil {
+			log.Printf("CRITICAL SCAN ERROR in GetPosts: %v", err)
 			return nil, err
 		}
 
-		if len(p.CategoriesJSON) > 0 {
-			json.Unmarshal(p.CategoriesJSON, &p.Categories)
+		// Cleanly translate the safe DB variables into our Go Struct
+		if userVote.Valid {
+			val := int(userVote.Int64)
+			p.UserVote = &val
 		}
+		if categoriesStr != "" && categoriesStr != "[]" {
+			json.Unmarshal([]byte(categoriesStr), &p.Categories)
+		}
+
 		posts = append(posts, p)
 	}
 	return posts, nil
@@ -67,15 +78,22 @@ func GetPostByID(db *sql.DB, currentUserID int64, postID int64) (*PostDTO, error
 	WHERE p.id = ?`
 
 	var p PostDTO
+	var categoriesStr string
+	var userVote sql.NullInt64
+
 	err := db.QueryRow(query, currentUserID, postID).Scan(
-		&p.ID, &p.Title, &p.Content, &p.CreatedAt, &p.AuthorName, &p.TotalScore, &p.UserVote, &p.CategoriesJSON,
+		&p.ID, &p.Title, &p.Content, &p.CreatedAt, &p.AuthorName, &p.TotalScore, &userVote, &categoriesStr,
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	if len(p.CategoriesJSON) > 0 {
-		json.Unmarshal(p.CategoriesJSON, &p.Categories)
+	if userVote.Valid {
+		val := int(userVote.Int64)
+		p.UserVote = &val
+	}
+	if categoriesStr != "" && categoriesStr != "[]" {
+		json.Unmarshal([]byte(categoriesStr), &p.Categories)
 	}
 	return &p, nil
 }
@@ -139,7 +157,6 @@ func CreatePostHandler(db *sql.DB) http.HandlerFunc {
 
 			_, err := CreatePost(db, user.ID, title, content, categoryIDs)
 			if err != nil {
-				// NEW: This will print the exact database crash reason to your terminal!
 				log.Printf("Database Error during CreatePost: %v", err)
 				http.Error(w, "Internal Server Error", 500)
 				return

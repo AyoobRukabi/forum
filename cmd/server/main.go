@@ -17,19 +17,16 @@ import (
 )
 
 func main() {
-	// Initialize the database connection.
 	db, err := database.InitDB("./data/forum.db")
 	if err != nil {
 		log.Fatalf("Critical Error: Database failed: %v", err)
 	}
 
-	// Run schema migrations.
 	err = database.SetupSchema(db, "./internal/database/migrations.sql")
 	if err != nil {
 		log.Fatalf("Critical Error: Migration failed: %v", err)
 	}
 
-	// Setup the HTTP Router.
 	mux := http.NewServeMux()
 
 	// ---------------------------------------------------------
@@ -41,7 +38,6 @@ func main() {
 			return
 		}
 
-		// Extract user from context if they are logged in
 		var authUser *middleware.UserSession
 		if val := r.Context().Value(middleware.UserKey); val != nil {
 			u := val.(middleware.UserSession)
@@ -53,9 +49,12 @@ func main() {
 			uid = authUser.ID
 		}
 
-		posts, _ := forum.GetPosts(db, uid, 10)
+		// NEW: We now capture the error so we can log it!
+		posts, err := forum.GetPosts(db, uid, 10)
+		if err != nil {
+			log.Printf("CRITICAL: Homepage failed to load posts: %v", err)
+		}
 
-		// Pass the data cleanly
 		data := forum.TemplateData{
 			Posts:             posts,
 			AuthenticatedUser: authUser,
@@ -68,13 +67,11 @@ func main() {
 	// ---------------------------------------------------------
 	mux.HandleFunc("/user/signup", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			// Extract user to maintain navbar state even on auth pages
 			var authUser *middleware.UserSession
 			if val := r.Context().Value(middleware.UserKey); val != nil {
 				u := val.(middleware.UserSession)
 				authUser = &u
 			}
-			// FIX: Pass TemplateData instead of nil
 			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{AuthenticatedUser: authUser})
 			return
 		}
@@ -88,7 +85,6 @@ func main() {
 				u := val.(middleware.UserSession)
 				authUser = &u
 			}
-			// FIX: Pass TemplateData instead of nil
 			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{AuthenticatedUser: authUser})
 			return
 		}
@@ -131,11 +127,10 @@ func main() {
 
 	mux.HandleFunc("/post/vote", forum.PostVoteHandler(db))
 	mux.HandleFunc("/comment/create", forum.CommentCreateHandler(db))
+	mux.HandleFunc("/comment/vote", forum.CommentVoteHandler(db)) // Ensure this is registered
 
-	// Layer Security and Auth Middleware
 	handler := middleware.SecurityHeaders(middleware.AuthMiddleware(db)(mux))
 
-	// Server Configuration
 	srv := &http.Server{
 		Addr:         ":8080",
 		Handler:      handler,
@@ -144,7 +139,6 @@ func main() {
 		WriteTimeout: 10 * time.Second,
 	}
 
-	// Graceful Shutdown
 	shutdownError := make(chan error)
 	go func() {
 		quit := make(chan os.Signal, 1)
@@ -159,12 +153,10 @@ func main() {
 		if err != nil {
 			shutdownError <- err
 		}
-
 		db.Close()
 		shutdownError <- nil
 	}()
 
-	// Launch
 	log.Printf("Starting server on http://localhost:8080")
 	err = srv.ListenAndServe()
 	if err != http.ErrServerClosed {

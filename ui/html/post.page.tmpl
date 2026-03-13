@@ -22,7 +22,24 @@
                     </span>
                 {{end}}
             </div>
-            <p>Score: <strong>{{.Post.TotalScore}}</strong></p>
+            
+            <div class="voting-section" style="display: flex; align-items: center; gap: 15px;">
+                <span style="font-size: 1.2em;">Score: <strong>{{.Post.TotalScore}}</strong></span>
+                
+                {{if .AuthenticatedUser}}
+                    <form action="/post/vote" method="POST" style="display: inline;">
+                        <input type="hidden" name="post_id" value="{{.Post.ID}}">
+                        <input type="hidden" name="value" value="1">
+                        <button type="submit" style="cursor: pointer; padding: 5px 15px; border-radius: 5px; border: 1px solid #27ae60; color: #27ae60; background: white;">Like</button>
+                    </form>
+                    
+                    <form action="/post/vote" method="POST" style="display: inline;">
+                        <input type="hidden" name="post_id" value="{{.Post.ID}}">
+                        <input type="hidden" name="value" value="-1">
+                        <button type="submit" style="cursor: pointer; padding: 5px 15px; border-radius: 5px; border: 1px solid #e74c3c; color: #e74c3c; background: white;">Dislike</button>
+                    </form>
+                {{end}}
+            </div>
         </footer>
     </article>
 
@@ -43,12 +60,29 @@
 
         {{if .Comments}}
             {{range .Comments}}
-                <div class="comment" style="padding: 15px; border-bottom: 1px solid #f1f1f1;">
+                <div class="comment" style="padding: 15px; border-bottom: 1px solid #f1f1f1; margin-bottom: 10px;">
                     <p style="font-size: 0.9em; color: #7f8c8d; margin-bottom: 5px;">
                         <strong>{{.AuthorName}}</strong>
                     </p>
-                    <div style="color: #444;">{{.Content}}</div>
-                    <p style="font-size: 0.8em; color: #999; margin-top: 8px;">Score: {{.TotalScore}}</p>
+                    <div style="color: #444; margin-bottom: 10px;">{{.Content}}</div>
+                    
+                    <div class="comment-voting" style="display: flex; align-items: center; gap: 10px; font-size: 0.9em;">
+                        <span>Score: <strong>{{.TotalScore}}</strong></span>
+                        
+                        {{if $.AuthenticatedUser}}
+                            <form action="/comment/vote" method="POST" style="display: inline;">
+                                <input type="hidden" name="comment_id" value="{{.ID}}">
+                                <input type="hidden" name="value" value="1">
+                                <button type="submit" style="cursor: pointer; background: none; border: none; color: #27ae60; font-weight: bold;">Like</button>
+                            </form>
+                            |
+                            <form action="/comment/vote" method="POST" style="display: inline;">
+                                <input type="hidden" name="comment_id" value="{{.ID}}">
+                                <input type="hidden" name="value" value="-1">
+                                <button type="submit" style="cursor: pointer; background: none; border: none; color: #e74c3c; font-weight: bold;">Dislike</button>
+                            </form>
+                        {{end}}
+                    </div>
                 </div>
             {{end}}
         {{else}}
