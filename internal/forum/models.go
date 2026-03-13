@@ -1,44 +1,47 @@
 package forum
 
-import (
-	"encoding/json"
-)
-
-// PostDTO represents a post with its metadata and category list.
-// Using a Data Transfer Object (DTO) helps us separate database models from UI models.
-type PostDTO struct {
-	ID             int64           `db:"id"`
-	Title          string          `db:"title"`
-	Content        string          `db:"content"`
-	CreatedAt      string          `db:"created_at"` // Stored as a Unix timestamp string
-	AuthorName     string          `db:"username"`
-	TotalScore     int64           `db:"total_score"`
-	UserVote       *int            `db:"user_vote"`
-	CategoriesJSON json.RawMessage `db:"categories_json"` // Raw JSON from the SQLite aggregation
-	Categories     []CategoryDTO   // Parsed slice of categories for the HTML template
+// TemplateData holds all the data passed dynamically to our HTML templates.
+type TemplateData struct {
+	Posts             []PostDTO
+	Post              *PostDTO
+	Comments          []CommentDTO
+	AuthenticatedUser *UserSession
 }
 
-// CategoryDTO represents a single category tag attached to a post.
-type CategoryDTO struct {
+// UserSession holds the minimal user data required for the frontend UI state.
+type UserSession struct {
+	ID       int64
+	Username string
+}
+
+// Category represents a forum tag.
+type Category struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 }
 
-// CommentDTO represents a single response to a post.
-type CommentDTO struct {
-	ID         int64  `db:"id"`
-	Content    string `db:"content"`
-	AuthorName string `db:"username"`
-	CreatedAt  string `db:"created_at"`
-	TotalScore int64  `db:"total_score"`
-	UserVote   *int   `db:"user_vote"` // Tracks if the current active user liked/disliked this
+// PostDTO represents a post with all its relational data attached.
+// STUDENT NOTE: Replaced TotalScore with separate Likes and Dislikes to strictly match project requirements.
+type PostDTO struct {
+	ID             int64
+	Title          string
+	Content        string
+	AuthorName     string
+	CreatedAt      string
+	Likes          int
+	Dislikes       int
+	UserVote       *int // 1 for Like, -1 for Dislike, nil for no vote
+	Categories     []Category
+	CategoriesJSON []byte // Used temporarily during SQL JSON extraction
 }
 
-// TemplateData is our master data bucket for the frontend.
-// I bundled everything the UI might need in here so we only pass one object to the template engine.
-type TemplateData struct {
-	AuthenticatedUser interface{}  // Holds middleware.UserSession, using interface to avoid cyclic imports
-	Posts             []PostDTO    // Used for the homepage feed
-	Post              *PostDTO     // Used for the single post detail view
-	Comments          []CommentDTO // Used for the discussion thread
+// CommentDTO represents a comment with all its relational data attached.
+type CommentDTO struct {
+	ID         int64
+	PostID     int64
+	AuthorName string
+	Content    string
+	CreatedAt  string
+	Likes      int
+	Dislikes   int
 }

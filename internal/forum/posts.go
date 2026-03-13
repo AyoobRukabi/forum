@@ -9,12 +9,14 @@ import (
 	"strconv"
 )
 
-// GetPosts retrieves a list of posts with all metadata in one query.
-func GetPosts(db *sql.DB, currentUserID int64, limit int) ([]PostDTO, error) {
-	query := `
+// GetPosts retrieves a list of posts with all metadata.
+// STUDENT NOTE: Replaced total_score with separate likes and dislikes subqueries.
+func GetPosts(db *sql.DB, currentUserID int64, limit int, filter string, filterID int64) ([]PostDTO, error) {
+	baseQuery := `
     SELECT 
         p.id, p.title, p.content, strftime('%s', p.created_at) AS created_at, u.username,
-        (SELECT COALESCE(SUM(vote_value), 0) FROM votes WHERE post_id = p.id) AS total_score,
+        (SELECT COUNT(*) FROM votes WHERE post_id = p.id AND vote_value = 1) AS likes,
+        (SELECT COUNT(*) FROM votes WHERE post_id = p.id AND vote_value = -1) AS dislikes,
         (SELECT vote_value FROM votes WHERE post_id = p.id AND user_id = ?) AS user_vote,
         (
             SELECT JSON_GROUP_ARRAY(JSON_OBJECT('id', c.id, 'name', c.name))
@@ -23,11 +25,26 @@ func GetPosts(db *sql.DB, currentUserID int64, limit int) ([]PostDTO, error) {
             WHERE pc.post_id = p.id
         ) AS categories_json
     FROM posts p
-    JOIN users u ON p.author_id = u.id
-    ORDER BY p.created_at DESC
-    LIMIT ?;`
+    JOIN users u ON p.author_id = u.id`
 
-	rows, err := db.Query(query, currentUserID, limit)
+	var args []interface{}
+	args = append(args, currentUserID)
+
+	if filter == "category" {
+		baseQuery += ` JOIN post_categories filter_pc ON p.id = filter_pc.post_id WHERE filter_pc.category_id = ?`
+		args = append(args, filterID)
+	} else if filter == "author" {
+		baseQuery += ` WHERE p.author_id = ?`
+		args = append(args, filterID)
+	} else if filter == "liked" {
+		baseQuery += ` JOIN votes filter_v ON p.id = filter_v.post_id WHERE filter_v.user_id = ? AND filter_v.vote_value = 1`
+		args = append(args, filterID)
+	}
+
+	baseQuery += ` ORDER BY p.created_at DESC LIMIT ?;`
+	args = append(args, limit)
+
+	rows, err := db.Query(baseQuery, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -36,17 +53,16 @@ func GetPosts(db *sql.DB, currentUserID int64, limit int) ([]PostDTO, error) {
 	var posts []PostDTO
 	for rows.Next() {
 		var p PostDTO
-		var categoriesStr string   // Safe string buffer
-		var userVote sql.NullInt64 // Safe NULL handler
+		var categoriesStr string
+		var userVote sql.NullInt64
 
-		// Notice we scan into our safe variables at the end!
-		err := rows.Scan(&p.ID, &p.Title, &p.Content, &p.CreatedAt, &p.AuthorName, &p.TotalScore, &userVote, &categoriesStr)
+		// Scanning into p.Likes and p.Dislikes
+		err := rows.Scan(&p.ID, &p.Title, &p.Content, &p.CreatedAt, &p.AuthorName, &p.Likes, &p.Dislikes, &userVote, &categoriesStr)
 		if err != nil {
 			log.Printf("CRITICAL SCAN ERROR in GetPosts: %v", err)
 			return nil, err
 		}
 
-		// Cleanly translate the safe DB variables into our Go Struct
 		if userVote.Valid {
 			val := int(userVote.Int64)
 			p.UserVote = &val
@@ -65,7 +81,8 @@ func GetPostByID(db *sql.DB, currentUserID int64, postID int64) (*PostDTO, error
 	query := `
 	SELECT 
 		p.id, p.title, p.content, strftime('%s', p.created_at), u.username,
-		(SELECT COALESCE(SUM(vote_value), 0) FROM votes WHERE post_id = p.id) AS total_score,
+		(SELECT COUNT(*) FROM votes WHERE post_id = p.id AND vote_value = 1) AS likes,
+        (SELECT COUNT(*) FROM votes WHERE post_id = p.id AND vote_value = -1) AS dislikes,
 		(SELECT vote_value FROM votes WHERE post_id = p.id AND user_id = ?) AS user_vote,
 		(
 			SELECT JSON_GROUP_ARRAY(JSON_OBJECT('id', c.id, 'name', c.name))
@@ -82,7 +99,7 @@ func GetPostByID(db *sql.DB, currentUserID int64, postID int64) (*PostDTO, error
 	var userVote sql.NullInt64
 
 	err := db.QueryRow(query, currentUserID, postID).Scan(
-		&p.ID, &p.Title, &p.Content, &p.CreatedAt, &p.AuthorName, &p.TotalScore, &userVote, &categoriesStr,
+		&p.ID, &p.Title, &p.Content, &p.CreatedAt, &p.AuthorName, &p.Likes, &p.Dislikes, &userVote, &categoriesStr,
 	)
 	if err != nil {
 		return nil, err

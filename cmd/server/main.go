@@ -49,8 +49,17 @@ func main() {
 			uid = authUser.ID
 		}
 
-		// NEW: We now capture the error so we can log it!
-		posts, err := forum.GetPosts(db, uid, 10)
+		// Extract routing filters from the URL query string
+		filter := r.URL.Query().Get("filter")
+		filterIDStr := r.URL.Query().Get("id")
+
+		var filterID int64
+		if filterIDStr != "" {
+			filterID, _ = strconv.ParseInt(filterIDStr, 10, 64)
+		}
+
+		// Pass the routing parameters to the database query builder
+		posts, err := forum.GetPosts(db, uid, 10, filter, filterID)
 		if err != nil {
 			log.Printf("CRITICAL: Homepage failed to load posts: %v", err)
 		}
@@ -127,7 +136,7 @@ func main() {
 
 	mux.HandleFunc("/post/vote", forum.PostVoteHandler(db))
 	mux.HandleFunc("/comment/create", forum.CommentCreateHandler(db))
-	mux.HandleFunc("/comment/vote", forum.CommentVoteHandler(db)) // Ensure this is registered
+	mux.HandleFunc("/comment/vote", forum.CommentVoteHandler(db))
 
 	handler := middleware.SecurityHeaders(middleware.AuthMiddleware(db)(mux))
 

@@ -24,7 +24,8 @@
             </div>
             
             <div class="voting-section" style="display: flex; align-items: center; gap: 15px;">
-                <span style="font-size: 1.2em;">Score: <strong>{{.Post.TotalScore}}</strong></span>
+                <span style="font-size: 1.1em; color: #27ae60;">Likes: <strong>{{.Post.Likes}}</strong></span>
+                <span style="font-size: 1.1em; color: #e74c3c; margin-right: 15px;">Dislikes: <strong>{{.Post.Dislikes}}</strong></span>
                 
                 {{if .AuthenticatedUser}}
                     <form action="/post/vote" method="POST" style="display: inline;">
@@ -67,7 +68,8 @@
                     <div style="color: #444; margin-bottom: 10px;">{{.Content}}</div>
                     
                     <div class="comment-voting" style="display: flex; align-items: center; gap: 10px; font-size: 0.9em;">
-                        <span>Score: <strong>{{.TotalScore}}</strong></span>
+                        <span style="color: #27ae60;">Likes: <strong>{{.Likes}}</strong></span>
+                        <span style="color: #e74c3c; margin-right: 10px;">Dislikes: <strong>{{.Dislikes}}</strong></span>
                         
                         {{if $.AuthenticatedUser}}
                             <form action="/comment/vote" method="POST" style="display: inline;">
