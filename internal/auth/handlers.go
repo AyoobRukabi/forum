@@ -3,15 +3,23 @@ package auth
 import (
 	"database/sql"
 	"net/http"
+	"strings"
 	"time"
+
+	"literary-lions/internal/forum"
 )
 
 // SignupHandler manages the creation of new user accounts.
-// We capture the username, email, and password from the form.
+// STUDENT NOTE: Upgraded to catch DB constraints and render our UI templates with error messages instead of plain text!
 func SignupHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Handle the initial page load
+		if r.Method == http.MethodGet {
+			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{})
+			return
+		}
+
 		if r.Method != http.MethodPost {
-			// For now, if it's not a POST, we'll just send them back.
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
@@ -19,7 +27,7 @@ func SignupHandler(db *sql.DB) http.HandlerFunc {
 		// Step 1: Parse the form data sent from the browser.
 		err := r.ParseForm()
 		if err != nil {
-			http.Error(w, "Bad request", http.StatusBadRequest)
+			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{ErrorMessage: "Invalid form data."})
 			return
 		}
 
@@ -27,11 +35,15 @@ func SignupHandler(db *sql.DB) http.HandlerFunc {
 		email := r.Form.Get("email")
 		password := r.Form.Get("password")
 
+		if username == "" || email == "" || password == "" {
+			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{ErrorMessage: "All fields are required."})
+			return
+		}
+
 		// Step 2: Hash the password using our pre-built logic.
-		// This keeps us compliant with the Adversary's security rules.
 		hash, err := HashPassword(password)
 		if err != nil {
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{ErrorMessage: "Internal server error."})
 			return
 		}
 
@@ -39,8 +51,12 @@ func SignupHandler(db *sql.DB) http.HandlerFunc {
 		query := `INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)`
 		_, err = db.Exec(query, username, email, hash)
 		if err != nil {
-			// This usually fails if the username or email is already taken.
-			http.Error(w, "Username or email already exists", http.StatusConflict)
+			// STUDENT NOTE: Catching the UNIQUE constraint failure cleanly
+			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+				forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{ErrorMessage: "Username or email is already taken."})
+				return
+			}
+			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{ErrorMessage: "Database error during registration."})
 			return
 		}
 
@@ -52,38 +68,50 @@ func SignupHandler(db *sql.DB) http.HandlerFunc {
 // LoginHandler verifies credentials and starts a new session.
 func LoginHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Handle the initial page load
+		if r.Method == http.MethodGet {
+			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{})
+			return
+		}
+
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		email := r.FormValue("email")
-		password := r.FormValue("password")
+		err := r.ParseForm()
+		if err != nil {
+			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{ErrorMessage: "Invalid form data."})
+			return
+		}
+
+		email := r.Form.Get("email")
+		password := r.Form.Get("password")
 
 		// Step 1: Look up the user by email.
 		var id int64
 		var hash string
 		query := `SELECT id, password_hash FROM users WHERE email = ?`
-		err := db.QueryRow(query, email).Scan(&id, &hash)
+		err = db.QueryRow(query, email).Scan(&id, &hash)
 		if err != nil {
-			http.Error(w, "Invalid email or password", http.StatusUnauthorized)
+			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{ErrorMessage: "Invalid email or password."})
 			return
 		}
 
 		// Step 2: Compare the provided password with the stored hash.
 		if !CheckPasswordHash(password, hash) {
-			http.Error(w, "Invalid email or password", http.StatusUnauthorized)
+			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{ErrorMessage: "Invalid email or password."})
 			return
 		}
 
 		// Step 3: Create a session in the DB and get the UUID token.
 		token, err := CreateSession(db, id)
 		if err != nil {
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{ErrorMessage: "Failed to create session."})
 			return
 		}
 
-		// Step 4: Set the session cookie with the Adversary's security flags.
+		// Step 4: Set the session cookie with the security flags.
 		http.SetCookie(w, &http.Cookie{
 			Name:     "session_token",
 			Value:    token,
@@ -100,12 +128,6 @@ func LoginHandler(db *sql.DB) http.HandlerFunc {
 // LogoutHandler destroys the session and clears the browser cookie.
 func LogoutHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Only allow POST for logout to prevent CSRF logout attacks.
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
 		// Get the session token from the cookie.
 		cookie, err := r.Cookie("session_token")
 		if err == nil {

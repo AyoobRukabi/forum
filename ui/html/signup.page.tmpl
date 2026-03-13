@@ -3,32 +3,29 @@
 {{define "title"}}Sign Up{{end}}
 
 {{define "main"}}
-<div class="auth-container" style="max-width: 400px; margin: 50px auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;">
-    <h2 style="text-align: center; color: #2c3e50; margin-bottom: 20px;">Join Literary Lions</h2>
-    
-    <form action="/user/signup" method="POST">
-        <div style="margin-bottom: 15px;">
-            <label style="display: block; margin-bottom: 5px; font-weight: bold;">Username:</label>
-            <input type="text" name="username" required style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
-        </div>
+    <h2>Create an Account</h2>
 
-        <div style="margin-bottom: 15px;">
+    {{if .ErrorMessage}}
+        <div class="error-banner" style="background-color: #f8d7da; color: #721c24; padding: 12px; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 20px;">
+            <strong>Wait a second!</strong> {{.ErrorMessage}}
+        </div>
+    {{end}}
+
+    <form action="/user/signup" method="POST" style="max-width: 400px; display: flex; flex-direction: column; gap: 15px;">
+        <div>
             <label style="display: block; margin-bottom: 5px; font-weight: bold;">Email:</label>
-            <input type="email" name="email" required style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
+            <input type="email" name="email" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
         </div>
-        
-        <div style="margin-bottom: 20px;">
+        <div>
+            <label style="display: block; margin-bottom: 5px; font-weight: bold;">Username:</label>
+            <input type="text" name="username" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+        </div>
+        <div>
             <label style="display: block; margin-bottom: 5px; font-weight: bold;">Password:</label>
-            <input type="password" name="password" required style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
+            <input type="password" name="password" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
         </div>
-        
-        <button type="submit" style="width: 100%; padding: 10px; background-color: #27ae60; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer;">
-            Create Account
-        </button>
+        <button type="submit" style="padding: 10px; background-color: #3498db; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px;">Sign Up</button>
     </form>
     
-    <div style="text-align: center; margin-top: 15px;">
-        <p>Already have an account? <a href="/user/login" style="color: #2980b9; text-decoration: none;">Log in here</a></p>
-    </div>
-</div>
+    <p style="margin-top: 15px;">Already have an account? <a href="/user/login" style="color: #2980b9;">Log In</a></p>
 {{end}}

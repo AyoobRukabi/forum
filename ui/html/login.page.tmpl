@@ -1,29 +1,27 @@
 {{template "base" .}}
 
-{{define "title"}}Login{{end}}
+{{define "title"}}Log In{{end}}
 
 {{define "main"}}
-<div class="auth-container" style="max-width: 400px; margin: 50px auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;">
-    <h2 style="text-align: center; color: #2c3e50; margin-bottom: 20px;">Welcome Back</h2>
-    
-    <form action="/user/login" method="POST">
-        <div style="margin-bottom: 15px;">
+    <h2>Log In to Literary Lions</h2>
+
+    {{if .ErrorMessage}}
+        <div class="error-banner" style="background-color: #f8d7da; color: #721c24; padding: 12px; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 20px;">
+            <strong>Access Denied:</strong> {{.ErrorMessage}}
+        </div>
+    {{end}}
+
+    <form action="/user/login" method="POST" style="max-width: 400px; display: flex; flex-direction: column; gap: 15px;">
+        <div>
             <label style="display: block; margin-bottom: 5px; font-weight: bold;">Email:</label>
-            <input type="email" name="email" required style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
+            <input type="email" name="email" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
         </div>
-        
-        <div style="margin-bottom: 20px;">
+        <div>
             <label style="display: block; margin-bottom: 5px; font-weight: bold;">Password:</label>
-            <input type="password" name="password" required style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
+            <input type="password" name="password" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
         </div>
-        
-        <button type="submit" style="width: 100%; padding: 10px; background-color: #2980b9; color: white; border: none; border-radius: 4px; font-size: 16px; cursor: pointer;">
-            Login
-        </button>
+        <button type="submit" style="padding: 10px; background-color: #27ae60; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px;">Log In</button>
     </form>
     
-    <div style="text-align: center; margin-top: 15px;">
-        <p>Don't have an account? <a href="/user/signup" style="color: #2980b9; text-decoration: none;">Sign up here</a></p>
-    </div>
-</div>
+    <p style="margin-top: 15px;">Don't have an account? <a href="/user/signup" style="color: #2980b9;">Sign Up</a></p>
 {{end}}

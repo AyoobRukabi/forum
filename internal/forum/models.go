@@ -3,12 +3,13 @@ package forum
 import "literary-lions/internal/middleware"
 
 // TemplateData holds all the data passed dynamically to our HTML templates.
-// STUDENT NOTE: Pointed AuthenticatedUser back to the middleware package to fix the type mismatch!
+// STUDENT NOTE: We added 'ErrorMessage' to smoothly pass validation errors to the UI (like "Username taken").
 type TemplateData struct {
 	Posts             []PostDTO
 	Post              *PostDTO
 	Comments          []CommentDTO
 	AuthenticatedUser *middleware.UserSession
+	ErrorMessage      string
 }
 
 // Category represents a forum tag.
@@ -18,7 +19,6 @@ type Category struct {
 }
 
 // PostDTO represents a post with all its relational data attached.
-// STUDENT NOTE: Replaced TotalScore with separate Likes and Dislikes to strictly match project requirements.
 type PostDTO struct {
 	ID             int64
 	Title          string

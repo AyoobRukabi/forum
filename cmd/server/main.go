@@ -16,6 +16,7 @@ import (
 	"literary-lions/internal/middleware"
 )
 
+// STUDENT NOTE: Main entry point for our server. Bootstraps DB and mounts all routes.
 func main() {
 	db, err := database.InitDB("./data/forum.db")
 	if err != nil {
@@ -49,7 +50,6 @@ func main() {
 			uid = authUser.ID
 		}
 
-		// Extract routing filters from the URL query string
 		filter := r.URL.Query().Get("filter")
 		filterIDStr := r.URL.Query().Get("id")
 
@@ -58,7 +58,6 @@ func main() {
 			filterID, _ = strconv.ParseInt(filterIDStr, 10, 64)
 		}
 
-		// Pass the routing parameters to the database query builder
 		posts, err := forum.GetPosts(db, uid, 10, filter, filterID)
 		if err != nil {
 			log.Printf("CRITICAL: Homepage failed to load posts: %v", err)
@@ -73,33 +72,10 @@ func main() {
 
 	// ---------------------------------------------------------
 	// Routes: Authentication
+	// STUDENT NOTE: Cleaned these up! The handler in auth.go now manages both GET and POST.
 	// ---------------------------------------------------------
-	mux.HandleFunc("/user/signup", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet {
-			var authUser *middleware.UserSession
-			if val := r.Context().Value(middleware.UserKey); val != nil {
-				u := val.(middleware.UserSession)
-				authUser = &u
-			}
-			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{AuthenticatedUser: authUser})
-			return
-		}
-		auth.SignupHandler(db)(w, r)
-	})
-
-	mux.HandleFunc("/user/login", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet {
-			var authUser *middleware.UserSession
-			if val := r.Context().Value(middleware.UserKey); val != nil {
-				u := val.(middleware.UserSession)
-				authUser = &u
-			}
-			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{AuthenticatedUser: authUser})
-			return
-		}
-		auth.LoginHandler(db)(w, r)
-	})
-
+	mux.HandleFunc("/user/signup", auth.SignupHandler(db))
+	mux.HandleFunc("/user/login", auth.LoginHandler(db))
 	mux.HandleFunc("/user/logout", auth.LogoutHandler(db))
 
 	// ---------------------------------------------------------
@@ -138,6 +114,7 @@ func main() {
 	mux.HandleFunc("/comment/create", forum.CommentCreateHandler(db))
 	mux.HandleFunc("/comment/vote", forum.CommentVoteHandler(db))
 
+	// STUDENT NOTE: Wrapping our mux with middleware to attach security headers and session state
 	handler := middleware.SecurityHeaders(middleware.AuthMiddleware(db)(mux))
 
 	srv := &http.Server{
