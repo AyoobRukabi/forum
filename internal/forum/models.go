@@ -1,17 +1,14 @@
 package forum
 
+import "literary-lions/internal/middleware"
+
 // TemplateData holds all the data passed dynamically to our HTML templates.
+// STUDENT NOTE: Pointed AuthenticatedUser back to the middleware package to fix the type mismatch!
 type TemplateData struct {
 	Posts             []PostDTO
 	Post              *PostDTO
 	Comments          []CommentDTO
-	AuthenticatedUser *UserSession
-}
-
-// UserSession holds the minimal user data required for the frontend UI state.
-type UserSession struct {
-	ID       int64
-	Username string
+	AuthenticatedUser *middleware.UserSession
 }
 
 // Category represents a forum tag.
