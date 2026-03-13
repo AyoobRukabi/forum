@@ -1,0 +1,109 @@
+{{template "base" .}}
+
+{{define "title"}}{{.Profile.Username}}'s Profile{{end}}
+
+{{define "main"}}
+<div class="post-card" style="margin-bottom: 40px; border-bottom: 3px solid var(--accent-primary);">
+    <div style="display: flex; align-items: flex-start; justify-content: space-between;">
+        
+        <div style="display: flex; align-items: center; gap: 30px;">
+            {{if .Profile.AvatarPath}}
+                <img src="{{.Profile.AvatarPath}}" class="avatar-img avatar-large" alt="Profile">
+            {{else}}
+                <div class="avatar-initial avatar-large">{{printf "%.1s" .Profile.Username}}</div>
+            {{end}}
+            
+            <div>
+                <h2 style="font-size: 2.5rem; font-weight: 700; margin-bottom: 12px; color: var(--text-dark);">{{.Profile.Username}}</h2>
+                <div style="display: flex; gap: 20px; color: var(--text-muted); font-weight: 500; font-size: 0.95rem; font-family: 'Inter', sans-serif;">
+                    <span>📚 {{.Profile.TotalPosts}} Stories</span>
+                    <span>⭐ {{.Profile.TotalLikes}} Upvotes</span>
+                    <span>🗓️ Joined {{.Profile.JoinedAt}}</span>
+                </div>
+                
+                <form action="/user/avatar" method="POST" enctype="multipart/form-data" style="margin-top: 20px; display: flex; align-items: center; gap: 15px;">
+                    <input type="file" name="avatar" accept="image/png, image/jpeg" required>
+                    <button type="submit" class="btn-primary" style="padding: 8px 16px; font-size: 0.85rem;">Upload Cover</button>
+                </form>
+            </div>
+        </div>
+
+        <form action="/user/delete" method="POST" onsubmit="return confirm('Are you sure you want to permanently delete your account? This will erase all your stories and comments forever.');">
+            <input type="hidden" name="csrf_token" value="{{.AuthenticatedUser.CSRFToken}}">
+            <button type="submit" class="btn-danger" style="font-size: 0.85rem;">Delete Account</button>
+        </form>
+
+    </div>
+</div>
+
+<div class="profile-tabs">
+    <a href="/user/profile?tab=posts" class="tab-item {{if eq .ActiveTab "posts"}}active{{end}}">My Stories</a>
+    <a href="/user/profile?tab=liked" class="tab-item {{if eq .ActiveTab "liked"}}active{{end}}">Liked by Me</a>
+</div>
+
+<div style="margin-top: 30px;">
+    {{range .Posts}}
+    <article class="post-card">
+        <div class="category-tag">{{.CategoryName}}</div>
+
+        <a href="/post/view?id={{.ID}}" style="text-decoration: none; color: inherit;">
+            <h3 class="post-title">{{.Title}}</h3>
+        </a>
+
+        <div class="post-byline">
+            {{if .AvatarPath}}
+                <img src="{{.AvatarPath}}" class="avatar-img avatar-nav" alt="Profile">
+            {{else}}
+                <div class="avatar-initial avatar-nav">{{printf "%.1s" .AuthorName}}</div>
+            {{end}}
+            <div class="author-info">
+                <span class="author-name">By {{.AuthorName}}</span>
+                <span class="post-date">{{.CreatedAt}}</span>
+            </div>
+        </div>
+        
+        <div class="post-body">
+            {{.Content}}
+        </div>
+
+        <div class="react-bar">
+            {{if $.AuthenticatedUser}}
+            <form action="/post/vote" method="POST" style="display: flex; gap: 15px;">
+                <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
+                <input type="hidden" name="post_id" value="{{.ID}}">
+                <button type="submit" name="value" value="1" class="react-btn">
+                    <img src="/static/assets/like.png" class="react-icon" alt="Like"> {{.Likes}}
+                </button>
+                <button type="submit" name="value" value="-1" class="react-btn">
+                    <img src="/static/assets/dislike.png" class="react-icon" alt="Dislike"> {{.Dislikes}}
+                </button>
+            </form>
+            {{else}}
+            <div style="display: flex; gap: 15px;">
+                <span class="react-btn"><img src="/static/assets/like.png" class="react-icon" alt="Like"> {{.Likes}}</span>
+                <span class="react-btn"><img src="/static/assets/dislike.png" class="react-icon" alt="Dislike"> {{.Dislikes}}</span>
+            </div>
+            {{end}}
+            
+            <a href="/post/view?id={{.ID}}" class="react-btn" style="text-decoration: none;">
+                <img src="/static/assets/message.png" class="react-icon" alt="Discuss"> Discuss
+            </a>
+            
+            {{if $.AuthenticatedUser}}
+                {{if eq $.AuthenticatedUser.ID .AuthorID}}
+                <form action="/post/delete" method="POST" style="margin-left: auto;" onsubmit="return confirm('Delete this story?');">
+                    <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
+                    <input type="hidden" name="post_id" value="{{.ID}}">
+                    <button type="submit" class="react-btn text-danger">🗑 Delete</button>
+                </form>
+                {{end}}
+            {{end}}
+        </div>
+    </article>
+    {{else}}
+        <div class="post-card" style="text-align: center; padding: 50px; border: 1px dashed var(--border-light); background: transparent; box-shadow: none;">
+            <p style="font-weight: 500; color: var(--text-muted); font-size: 1.05rem; font-family: 'Inter', sans-serif;">Nothing to see here yet.</p>
+        </div>
+    {{end}}
+</div>
+{{end}}

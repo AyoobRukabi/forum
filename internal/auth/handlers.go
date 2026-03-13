@@ -2,148 +2,223 @@ package auth
 
 import (
 	"database/sql"
+	"fmt"
+	"io"
+	"log"
 	"net/http"
-	"strings"
+	"os"
+	"path/filepath"
+	"strconv"
 	"time"
 
 	"literary-lions/internal/forum"
+	"literary-lions/internal/middleware"
 )
 
-// SignupHandler manages the creation of new user accounts.
-// STUDENT NOTE: Upgraded to catch DB constraints and render our UI templates with error messages instead of plain text!
+// SignupHandler manages the registration of new members.
 func SignupHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Handle the initial page load
 		if r.Method == http.MethodGet {
 			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{})
 			return
 		}
 
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
+		username := r.FormValue("username")
+		email := r.FormValue("email")
+		password := r.FormValue("password")
 
-		// Step 1: Parse the form data sent from the browser.
-		err := r.ParseForm()
-		if err != nil {
-			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{ErrorMessage: "Invalid form data."})
-			return
-		}
-
-		username := r.Form.Get("username")
-		email := r.Form.Get("email")
-		password := r.Form.Get("password")
-
-		if username == "" || email == "" || password == "" {
-			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{ErrorMessage: "All fields are required."})
-			return
-		}
-
-		// Step 2: Hash the password using our pre-built logic.
 		hash, err := HashPassword(password)
 		if err != nil {
-			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{ErrorMessage: "Internal server error."})
+			http.Error(w, "Security Error", 500)
 			return
 		}
 
-		// Step 3: Insert the user into the database.
-		query := `INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)`
-		_, err = db.Exec(query, username, email, hash)
+		_, err = db.Exec("INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)", username, email, hash)
 		if err != nil {
-			// STUDENT NOTE: Catching the UNIQUE constraint failure cleanly
-			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-				forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{ErrorMessage: "Username or email is already taken."})
-				return
-			}
-			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{ErrorMessage: "Database error during registration."})
+			log.Printf("Signup Error: %v", err)
+			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{
+				ErrorMessage: "User already exists or database error.",
+			})
 			return
 		}
-
-		// Success! Redirect to login.
 		http.Redirect(w, r, "/user/login", http.StatusSeeOther)
 	}
 }
 
-// LoginHandler verifies credentials and starts a new session.
+// LoginHandler validates credentials and issues a session cookie.
 func LoginHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Handle the initial page load
 		if r.Method == http.MethodGet {
 			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{})
 			return
 		}
 
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
+		email := r.FormValue("email")
+		password := r.FormValue("password")
 
-		err := r.ParseForm()
-		if err != nil {
-			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{ErrorMessage: "Invalid form data."})
-			return
-		}
-
-		email := r.Form.Get("email")
-		password := r.Form.Get("password")
-
-		// Step 1: Look up the user by email.
 		var id int64
 		var hash string
-		query := `SELECT id, password_hash FROM users WHERE email = ?`
-		err = db.QueryRow(query, email).Scan(&id, &hash)
-		if err != nil {
-			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{ErrorMessage: "Invalid email or password."})
+		err := db.QueryRow("SELECT id, password_hash FROM users WHERE email = ?", email).Scan(&id, &hash)
+		if err != nil || !CheckPasswordHash(password, hash) {
+			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{
+				ErrorMessage: "Invalid email or password",
+			})
 			return
 		}
 
-		// Step 2: Compare the provided password with the stored hash.
-		if !CheckPasswordHash(password, hash) {
-			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{ErrorMessage: "Invalid email or password."})
-			return
-		}
-
-		// Step 3: Create a session in the DB and get the UUID token.
 		token, err := CreateSession(db, id)
 		if err != nil {
-			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{ErrorMessage: "Failed to create session."})
+			http.Error(w, "Session Error", 500)
 			return
 		}
 
-		// Step 4: Set the session cookie with the security flags.
 		http.SetCookie(w, &http.Cookie{
 			Name:     "session_token",
 			Value:    token,
 			Path:     "/",
 			Expires:  time.Now().Add(24 * time.Hour),
-			HttpOnly: true,                    // Protect against XSS
-			SameSite: http.SameSiteStrictMode, // Protect against CSRF
+			HttpOnly: true,
+			SameSite: http.SameSiteStrictMode,
 		})
+		http.Redirect(w, r, "/feed", http.StatusSeeOther)
+	}
+}
 
+// LogoutHandler destroys the session and clears the cookie.
+func LogoutHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie("session_token")
+		if err == nil {
+			db.Exec("DELETE FROM sessions WHERE token = ?", cookie.Value)
+		}
+		http.SetCookie(w, &http.Cookie{Name: "session_token", Value: "", Path: "/", MaxAge: -1})
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	}
 }
 
-// LogoutHandler destroys the session and clears the browser cookie.
-func LogoutHandler(db *sql.DB) http.HandlerFunc {
+// ProfileHandler displays the member's personal information and stories.
+func ProfileHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Get the session token from the cookie.
-		cookie, err := r.Cookie("session_token")
-		if err == nil {
-			// Delete the session from our database.
-			query := `DELETE FROM sessions WHERE id = ?`
-			db.Exec(query, cookie.Value)
+		val := r.Context().Value(middleware.UserKey)
+		if val == nil {
+			http.Redirect(w, r, "/user/login", http.StatusSeeOther)
+			return
+		}
+		session := val.(*middleware.UserSession)
+
+		tab := r.URL.Query().Get("tab")
+		if tab == "" {
+			tab = "posts"
 		}
 
-		// Instruct the browser to delete the cookie by setting MaxAge to -1.
-		http.SetCookie(w, &http.Cookie{
-			Name:   "session_token",
-			Value:  "",
-			Path:   "/",
-			MaxAge: -1,
-		})
+		var profile forum.UserProfile
+		profile.Username = session.Username
+		profile.AvatarPath = session.AvatarPath
 
+		var rawJoined string
+		db.QueryRow("SELECT created_at FROM users WHERE id = ?", session.ID).Scan(&rawJoined)
+		profile.JoinedAt = forum.FormatDate(rawJoined)
+
+		db.QueryRow("SELECT COUNT(*) FROM posts WHERE author_id = ?", session.ID).Scan(&profile.TotalPosts)
+		db.QueryRow("SELECT COUNT(*) FROM votes v JOIN posts p ON v.post_id = p.id WHERE p.author_id = ? AND v.vote_value = 1", session.ID).Scan(&profile.TotalLikes)
+
+		var posts []forum.Post
+		if tab == "liked" {
+			posts, _ = forum.GetPosts(db, session.ID, 50, "liked", session.ID, "newest", "")
+		} else {
+			posts, _ = forum.GetPosts(db, session.ID, 50, "author", session.ID, "newest", "")
+		}
+
+		forum.RenderTemplate(w, r, "profile.page.tmpl", forum.TemplateData{
+			AuthenticatedUser: session, Posts: posts, Profile: profile, ActiveTab: tab,
+		})
+	}
+}
+
+// UploadAvatarHandler manages profile picture file uploads.
+func UploadAvatarHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		val := r.Context().Value(middleware.UserKey)
+		if val == nil {
+			return
+		}
+		session := val.(*middleware.UserSession)
+
+		// Set max upload size to 5MB
+		r.ParseMultipartForm(5 << 20)
+		file, handler, err := r.FormFile("avatar")
+		if err != nil {
+			return
+		}
+		defer file.Close()
+
+		// Generate a unique filename using timestamp to prevent caching issues
+		filename := fmt.Sprintf("user_%d_%d%s", session.ID, time.Now().Unix(), filepath.Ext(handler.Filename))
+		savePath := "./ui/static/uploads/avatars/" + filename
+		dbPath := "/static/uploads/avatars/" + filename
+
+		dst, err := os.Create(savePath)
+		if err != nil {
+			return
+		}
+		defer dst.Close()
+
+		if _, err := io.Copy(dst, file); err == nil {
+			db.Exec("UPDATE users SET avatar_path = ? WHERE id = ?", dbPath, session.ID)
+		}
+
+		http.Redirect(w, r, "/user/profile", http.StatusSeeOther)
+	}
+}
+
+// DeleteAccountHandler removes the member and their history from the library.
+func DeleteAccountHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		val := r.Context().Value(middleware.UserKey)
+		if val == nil {
+			return
+		}
+		session := val.(*middleware.UserSession)
+
+		if r.FormValue("csrf_token") != session.CSRFToken {
+			http.Error(w, "Forbidden", 403)
+			return
+		}
+
+		db.Exec("DELETE FROM users WHERE id = ?", session.ID)
+		http.SetCookie(w, &http.Cookie{Name: "session_token", Value: "", Path: "/", MaxAge: -1})
 		http.Redirect(w, r, "/", http.StatusSeeOther)
+	}
+}
+
+// ViewPostHandler renders a specific story and its discussions.
+func ViewPostHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		idStr := r.URL.Query().Get("id")
+		id, err := strconv.ParseInt(idStr, 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		var authUser *middleware.UserSession
+		if val := r.Context().Value(middleware.UserKey); val != nil {
+			authUser = val.(*middleware.UserSession)
+		}
+		var uid int64
+		if authUser != nil {
+			uid = authUser.ID
+		}
+
+		post, err := forum.GetPostByID(db, uid, id)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		comments, _ := forum.GetCommentsByPostID(db, uid, id)
+
+		forum.RenderTemplate(w, r, "post.page.tmpl", forum.TemplateData{
+			Post: post, Comments: comments, AuthenticatedUser: authUser,
+		})
 	}
 }

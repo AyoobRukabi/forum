@@ -3,92 +3,141 @@
 {{define "title"}}{{.Post.Title}}{{end}}
 
 {{define "main"}}
-    <article class="post-detail" style="max-width: 800px; margin: 0 auto; padding: 20px;">
-        <header style="border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 20px;">
-            <h1 style="color: #2c3e50;">{{.Post.Title}}</h1>
-            <p style="color: #7f8c8d;">Written by <strong>{{.Post.AuthorName}}</strong></p>
-        </header>
+<a href="/feed" class="back-link">← Back to Feed</a>
 
-        <div class="post-body" style="white-space: pre-wrap; line-height: 1.8; font-size: 1.1em; color: #34495e;">
-            {{.Post.Content}}
-        </div>
-
-        <footer style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #eee;">
-            <div class="tags" style="margin-bottom: 20px;">
-                <strong>Categories:</strong> 
-                {{range .Post.Categories}}
-                    <span style="background: #ecf0f1; border: 1px solid #bdc3c7; padding: 4px 10px; border-radius: 20px; font-size: 0.85em; margin-right: 8px;">
-                        {{.Name}}
-                    </span>
-                {{end}}
-            </div>
-            
-            <div class="voting-section" style="display: flex; align-items: center; gap: 15px;">
-                <span style="font-size: 1.1em; color: #27ae60;">Likes: <strong>{{.Post.Likes}}</strong></span>
-                <span style="font-size: 1.1em; color: #e74c3c; margin-right: 15px;">Dislikes: <strong>{{.Post.Dislikes}}</strong></span>
-                
-                {{if .AuthenticatedUser}}
-                    <form action="/post/vote" method="POST" style="display: inline;">
-                        <input type="hidden" name="post_id" value="{{.Post.ID}}">
-                        <input type="hidden" name="value" value="1">
-                        <button type="submit" style="cursor: pointer; padding: 5px 15px; border-radius: 5px; border: 1px solid #27ae60; color: #27ae60; background: white;">Like</button>
-                    </form>
-                    
-                    <form action="/post/vote" method="POST" style="display: inline;">
-                        <input type="hidden" name="post_id" value="{{.Post.ID}}">
-                        <input type="hidden" name="value" value="-1">
-                        <button type="submit" style="cursor: pointer; padding: 5px 15px; border-radius: 5px; border: 1px solid #e74c3c; color: #e74c3c; background: white;">Dislike</button>
-                    </form>
-                {{end}}
-            </div>
-        </footer>
-    </article>
-
-    <hr style="margin: 40px 0;">
-
-    <section class="comments-section" style="max-width: 800px; margin: 0 auto;">
-        <h3>Discussion</h3>
-        
-        {{if .AuthenticatedUser}}
-            <form action="/comment/create" method="POST" style="margin-bottom: 30px;">
-                <input type="hidden" name="post_id" value="{{.Post.ID}}">
-                <textarea name="content" placeholder="Share your thoughts..." required style="width: 100%; height: 80px; padding: 10px; border-radius: 5px; border: 1px solid #ddd;"></textarea>
-                <button type="submit" style="margin-top: 10px; padding: 8px 20px; cursor: pointer; background: #3498db; color: white; border: none; border-radius: 5px;">Post Comment</button>
-            </form>
+<article class="post-card" style="margin-bottom: 50px;">
+    <div class="category-tag">{{.Post.CategoryName}}</div>
+    <h2 class="post-title">{{.Post.Title}}</h2>
+    
+    <div class="post-byline">
+        {{if .Post.AvatarPath}}
+            <img src="{{.Post.AvatarPath}}" class="avatar-img avatar-nav" alt="Profile">
         {{else}}
-            <p><a href="/user/login">Log in</a> to join the conversation.</p>
+            <div class="avatar-initial avatar-nav">{{printf "%.1s" .Post.AuthorName}}</div>
         {{end}}
+        <div class="author-info">
+            <span class="author-name">By {{.Post.AuthorName}}</span>
+            <span class="post-date">{{.Post.CreatedAt}}</span>
+        </div>
+    </div>
+    
+    <div class="post-body">{{.Post.Content}}</div>
 
-        {{if .Comments}}
-            {{range .Comments}}
-                <div class="comment" style="padding: 15px; border-bottom: 1px solid #f1f1f1; margin-bottom: 10px;">
-                    <p style="font-size: 0.9em; color: #7f8c8d; margin-bottom: 5px;">
-                        <strong>{{.AuthorName}}</strong>
-                    </p>
-                    <div style="color: #444; margin-bottom: 10px;">{{.Content}}</div>
-                    
-                    <div class="comment-voting" style="display: flex; align-items: center; gap: 10px; font-size: 0.9em;">
-                        <span style="color: #27ae60;">Likes: <strong>{{.Likes}}</strong></span>
-                        <span style="color: #e74c3c; margin-right: 10px;">Dislikes: <strong>{{.Dislikes}}</strong></span>
-                        
-                        {{if $.AuthenticatedUser}}
-                            <form action="/comment/vote" method="POST" style="display: inline;">
-                                <input type="hidden" name="comment_id" value="{{.ID}}">
-                                <input type="hidden" name="value" value="1">
-                                <button type="submit" style="cursor: pointer; background: none; border: none; color: #27ae60; font-weight: bold;">Like</button>
-                            </form>
-                            |
-                            <form action="/comment/vote" method="POST" style="display: inline;">
-                                <input type="hidden" name="comment_id" value="{{.ID}}">
-                                <input type="hidden" name="value" value="-1">
-                                <button type="submit" style="cursor: pointer; background: none; border: none; color: #e74c3c; font-weight: bold;">Dislike</button>
-                            </form>
-                        {{end}}
-                    </div>
-                </div>
+    <div class="react-bar">
+        {{if .AuthenticatedUser}}
+            <form action="/post/vote" method="POST" style="display: flex; gap: 15px;">
+                <input type="hidden" name="csrf_token" value="{{.AuthenticatedUser.CSRFToken}}">
+                <input type="hidden" name="post_id" value="{{.Post.ID}}">
+                <button type="submit" name="value" value="1" class="react-btn">👍 {{.Post.Likes}}</button>
+                <button type="submit" name="value" value="-1" class="react-btn">👎 {{.Post.Dislikes}}</button>
+            </form>
+            {{if eq .AuthenticatedUser.ID .Post.AuthorID}}
+                <form action="/post/delete" method="POST" style="margin-left: auto;" onsubmit="return confirm('Delete this story?');">
+                    <input type="hidden" name="csrf_token" value="{{.AuthenticatedUser.CSRFToken}}">
+                    <input type="hidden" name="post_id" value="{{.Post.ID}}">
+                    <button type="submit" class="react-btn text-danger">🗑 Delete Post</button>
+                </form>
             {{end}}
         {{else}}
-            <p>No comments yet. Be the first to reply!</p>
+            <span class="react-btn">👍 {{.Post.Likes}}</span>
+            <span class="react-btn">👎 {{.Post.Dislikes}}</span>
         {{end}}
-    </section>
+    </div>
+</article>
+
+<div class="comments-container">
+    <h3 style="font-family: 'Playfair Display', serif; margin-bottom: 30px; font-size: 1.8rem;">The Discussion</h3>
+
+    {{if .AuthenticatedUser}}
+    <div class="post-card" style="padding: 25px; margin-bottom: 40px; border-top: 2px solid var(--accent-primary);">
+        <form action="/comment/create" method="POST">
+            <input type="hidden" name="csrf_token" value="{{.AuthenticatedUser.CSRFToken}}">
+            <input type="hidden" name="post_id" value="{{.Post.ID}}">
+            <textarea name="content" required placeholder="Leave a critique or thought..." style="height: 120px; margin-bottom: 15px;"></textarea>
+            <button type="submit" class="btn-primary" style="width: 100%;">Submit Comment</button>
+        </form>
+    </div>
+    {{end}}
+
+    {{range .Comments}}
+    <div class="comment-node" style="position: relative; margin-bottom: 30px;">
+        <div class="post-card" style="padding: 25px; border-left: 4px solid var(--accent-primary);">
+            <div class="post-byline" style="margin-bottom: 15px; border-bottom: none;">
+                {{if .AvatarPath}}
+                    <img src="{{.AvatarPath}}" class="avatar-img avatar-small" alt="Profile">
+                {{else}}
+                    <div class="avatar-initial avatar-small">{{printf "%.1s" .AuthorName}}</div>
+                {{end}}
+                <div class="author-info">
+                    <span class="author-name" style="font-size: 0.95rem;">{{.AuthorName}}</span>
+                    <span class="post-date" style="font-size: 0.8rem;">{{.CreatedAt}}</span>
+                </div>
+            </div>
+            
+            <p style="font-size: 1.05rem; line-height: 1.6; color: var(--text-dark); margin-bottom: 20px;">{{.Content}}</p>
+
+            <div style="display: flex; gap: 20px; align-items: center;">
+                {{if $.AuthenticatedUser}}
+                    <button class="react-btn" style="color: var(--accent-primary); font-weight: 700; font-size: 0.85rem;" onclick="document.getElementById('reply-form-{{.ID}}').style.display='block'">↩ REPLY</button>
+                    {{if eq $.AuthenticatedUser.ID .AuthorID}}
+                        <form action="/comment/delete" method="POST" onsubmit="return confirm('Delete this comment?');">
+                            <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
+                            <input type="hidden" name="comment_id" value="{{.ID}}">
+                            <button type="submit" class="react-btn text-danger" style="font-size: 0.85rem;">🗑 DELETE</button>
+                        </form>
+                    {{end}}
+                {{end}}
+            </div>
+
+            <div id="reply-form-{{.ID}}" style="display: none; margin-top: 20px; padding-top: 20px; border-top: 1px dashed var(--border-light);">
+                <form action="/comment/create" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
+                    <input type="hidden" name="post_id" value="{{$.Post.ID}}">
+                    <input type="hidden" name="parent_id" value="{{.ID}}">
+                    <textarea name="content" required placeholder="Write your reply..." style="height: 80px; margin-bottom: 10px;"></textarea>
+                    <div style="display: flex; gap: 10px;">
+                        <button type="submit" class="btn-primary" style="padding: 10px 20px; font-size: 0.9rem;">Send Reply</button>
+                        <button type="button" class="btn-primary" style="padding: 10px 20px; font-size: 0.9rem; background: var(--text-muted);" onclick="document.getElementById('reply-form-{{.ID}}').style.display='none'">Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        {{if .Replies}}
+        <div style="margin-left: 50px; margin-top: 20px; border-left: 2px solid var(--border-light); padding-left: 25px;">
+            {{range .Replies}}
+            <div class="post-card" style="padding: 15px 20px; margin-bottom: 15px; background: rgba(44, 36, 27, 0.02);">
+                <div class="post-byline" style="margin-bottom: 10px; border-bottom: none;">
+                    {{if .AvatarPath}}
+                        <img src="{{.AvatarPath}}" class="avatar-img avatar-small" style="width: 25px; height: 25px;" alt="Profile">
+                    {{else}}
+                        <div class="avatar-initial avatar-small" style="width: 25px; height: 25px; font-size: 0.7rem;">{{printf "%.1s" .AuthorName}}</div>
+                    {{end}}
+                    <div class="author-info">
+                        <span class="author-name" style="font-size: 0.85rem;">{{.AuthorName}}</span>
+                        <span class="post-date" style="font-size: 0.7rem;">{{.CreatedAt}}</span>
+                    </div>
+                </div>
+                <p style="font-size: 0.95rem; line-height: 1.5; color: #4A3E31;">{{.Content}}</p>
+                
+                {{if $.AuthenticatedUser}}
+                    {{if eq $.AuthenticatedUser.ID .AuthorID}}
+                        <form action="/comment/delete" method="POST" style="margin-top: 10px;" onsubmit="return confirm('Delete this reply?');">
+                            <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
+                            <input type="hidden" name="comment_id" value="{{.ID}}">
+                            <button type="submit" class="react-btn text-danger" style="font-size: 0.75rem;">🗑 DELETE</button>
+                        </form>
+                    {{end}}
+                {{end}}
+            </div>
+            {{end}}
+        </div>
+        {{end}}
+    </div>
+    {{else}}
+    <div style="text-align: center; padding: 40px;">
+        <p style="color: var(--text-muted); font-style: italic;">The library is quiet... be the first to speak.</p>
+    </div>
+    {{end}}
+</div>
 {{end}}

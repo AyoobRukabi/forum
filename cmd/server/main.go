@@ -1,13 +1,11 @@
 package main
 
 import (
-	"context"
+	"html/template"
 	"log"
 	"net/http"
 	"os"
-	"os/signal"
 	"strconv"
-	"syscall"
 	"time"
 
 	"literary-lions/internal/auth"
@@ -16,35 +14,57 @@ import (
 	"literary-lions/internal/middleware"
 )
 
-// STUDENT NOTE: Main entry point for our server. Bootstraps DB and mounts all routes.
 func main() {
+	// STUDENT NOTE: Create the avatars directory physically on the server so uploads don't crash
+	os.MkdirAll("./ui/static/uploads/avatars", os.ModePerm)
+
+	// Ensure your InitDB appends "?_foreign_keys=on" to the connection string
 	db, err := database.InitDB("./data/forum.db")
 	if err != nil {
-		log.Fatalf("Critical Error: Database failed: %v", err)
+		log.Fatalf("Critical Error: Database failed to initialize: %v", err)
 	}
+
+	// Double check enforcement
+	db.Exec("PRAGMA foreign_keys = ON;")
 
 	err = database.SetupSchema(db, "./internal/database/migrations.sql")
 	if err != nil {
 		log.Fatalf("Critical Error: Migration failed: %v", err)
 	}
 
+	go func() {
+		ticker := time.NewTicker(1 * time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			db.Exec("DELETE FROM sessions WHERE expires_at < CURRENT_TIMESTAMP")
+		}
+	}()
+
 	mux := http.NewServeMux()
 
-	// ---------------------------------------------------------
-	// Route: Home Page
-	// ---------------------------------------------------------
+	fileServer := http.FileServer(http.Dir("./ui/static"))
+	mux.Handle("/static/", http.StripPrefix("/static", fileServer))
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
 			return
 		}
+		if val := r.Context().Value(middleware.UserKey); val != nil {
+			http.Redirect(w, r, "/feed", http.StatusSeeOther)
+			return
+		}
+		tmpl, err := template.ParseFiles("./ui/html/welcome.page.tmpl")
+		if err == nil {
+			tmpl.Execute(w, nil)
+		}
+	})
 
+	mux.HandleFunc("/feed", func(w http.ResponseWriter, r *http.Request) {
 		var authUser *middleware.UserSession
 		if val := r.Context().Value(middleware.UserKey); val != nil {
-			u := val.(middleware.UserSession)
-			authUser = &u
+			authUser = val.(*middleware.UserSession)
 		}
-
 		var uid int64
 		if authUser != nil {
 			uid = authUser.ID
@@ -52,102 +72,42 @@ func main() {
 
 		filter := r.URL.Query().Get("filter")
 		filterIDStr := r.URL.Query().Get("id")
+		sort := r.URL.Query().Get("sort")
+		search := r.URL.Query().Get("search")
+		if sort == "" {
+			sort = "newest"
+		}
 
 		var filterID int64
 		if filterIDStr != "" {
 			filterID, _ = strconv.ParseInt(filterIDStr, 10, 64)
 		}
 
-		posts, err := forum.GetPosts(db, uid, 10, filter, filterID)
-		if err != nil {
-			log.Printf("CRITICAL: Homepage failed to load posts: %v", err)
-		}
-
-		data := forum.TemplateData{
-			Posts:             posts,
-			AuthenticatedUser: authUser,
-		}
-		forum.RenderTemplate(w, r, "home.page.tmpl", data)
+		posts, _ := forum.GetPosts(db, uid, 50, filter, filterID, sort, search)
+		forum.RenderTemplate(w, r, "home.page.tmpl", forum.TemplateData{Posts: posts, AuthenticatedUser: authUser, Sort: sort, SearchQuery: search})
 	})
 
-	// ---------------------------------------------------------
-	// Routes: Authentication
-	// STUDENT NOTE: Cleaned these up! The handler in auth.go now manages both GET and POST.
-	// ---------------------------------------------------------
 	mux.HandleFunc("/user/signup", auth.SignupHandler(db))
 	mux.HandleFunc("/user/login", auth.LoginHandler(db))
 	mux.HandleFunc("/user/logout", auth.LogoutHandler(db))
+	mux.HandleFunc("/user/profile", auth.ProfileHandler(db))
 
-	// ---------------------------------------------------------
-	// Routes: Forum & Comments
-	// ---------------------------------------------------------
+	// NEW ROUTES
+	mux.HandleFunc("/user/avatar", auth.UploadAvatarHandler(db))
+	mux.HandleFunc("/user/delete", auth.DeleteAccountHandler(db))
+	mux.HandleFunc("/post/delete", forum.DeletePostHandler(db))
+	mux.HandleFunc("/comment/delete", forum.DeleteCommentHandler(db))
+
 	mux.HandleFunc("/post/create", forum.CreatePostHandler(db))
-
-	mux.HandleFunc("/post/view", func(w http.ResponseWriter, r *http.Request) {
-		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-
-		var authUser *middleware.UserSession
-		if val := r.Context().Value(middleware.UserKey); val != nil {
-			u := val.(middleware.UserSession)
-			authUser = &u
-		}
-		var uid int64
-		if authUser != nil {
-			uid = authUser.ID
-		}
-
-		post, _ := forum.GetPostByID(db, uid, id)
-		comments, _ := forum.GetCommentsByPostID(db, uid, id)
-
-		forum.RenderTemplate(w, r, "post.page.tmpl", forum.TemplateData{
-			Post:              post,
-			Comments:          comments,
-			AuthenticatedUser: authUser,
-		})
-	})
-
+	mux.HandleFunc("/post/view", auth.ViewPostHandler(db))
 	mux.HandleFunc("/post/vote", forum.PostVoteHandler(db))
 	mux.HandleFunc("/comment/create", forum.CommentCreateHandler(db))
 	mux.HandleFunc("/comment/vote", forum.CommentVoteHandler(db))
 
-	// STUDENT NOTE: Wrapping our mux with middleware to attach security headers and session state
 	handler := middleware.SecurityHeaders(middleware.AuthMiddleware(db)(mux))
 
-	srv := &http.Server{
-		Addr:         ":8080",
-		Handler:      handler,
-		IdleTimeout:  time.Minute,
-		ReadTimeout:  5 * time.Second,
-		WriteTimeout: 10 * time.Second,
-	}
+	srv := &http.Server{Addr: ":8080", Handler: handler, IdleTimeout: time.Minute, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second}
 
-	shutdownError := make(chan error)
-	go func() {
-		quit := make(chan os.Signal, 1)
-		signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-		s := <-quit
-
-		log.Printf("Shutting down... (Signal: %s)", s)
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-
-		err := srv.Shutdown(ctx)
-		if err != nil {
-			shutdownError <- err
-		}
-		db.Close()
-		shutdownError <- nil
-	}()
-
-	log.Printf("Starting server on http://localhost:8080")
-	err = srv.ListenAndServe()
-	if err != http.ErrServerClosed {
-		log.Fatalf("Server crash: %v", err)
-	}
-	<-shutdownError
-	log.Println("Server exited cleanly.")
+	log.Printf("Literary Lions Server starting on http://localhost:8080")
+	srv.ListenAndServe()
 }

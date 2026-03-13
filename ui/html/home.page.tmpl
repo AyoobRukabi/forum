@@ -1,51 +1,81 @@
 {{template "base" .}}
 
-{{define "title"}}Home{{end}}
+{{define "title"}}Home Feed{{end}}
 
 {{define "main"}}
-    <h2>Latest Book Discussions</h2>
+    <div class="feed-header">
+        <select class="sort-dropdown" onchange="window.location.href='/feed?sort=' + this.value;">
+            <option value="newest" {{if eq .Sort "newest"}}selected{{end}}>Newest first</option>
+            <option value="oldest" {{if eq .Sort "oldest"}}selected{{end}}>Oldest first</option>
+            <option value="liked" {{if eq .Sort "liked"}}selected{{end}}>Most Liked</option>
+        </select>
+    </div>
 
-    <nav class="filters" style="margin-bottom: 20px; padding: 15px; background: #ecf0f1; border-radius: 5px; display: flex; flex-wrap: wrap; gap: 15px; align-items: center;">
-        <strong style="color: #2c3e50;">Filters:</strong>
-        <a href="/" style="text-decoration: none; color: #34495e; padding: 5px 10px; border-radius: 3px; background: white; border: 1px solid #bdc3c7;">All Posts</a>
+    {{if .SearchQuery}}
+        <h3 style="margin-bottom: 25px; font-weight: 600; color: var(--text-muted); font-family: 'Inter', sans-serif;">Search results for: <span style="font-weight: 700; color: var(--text-dark); font-style: italic;">"{{.SearchQuery}}"</span></h3>
+    {{end}}
+
+    {{range .Posts}}
+    <article class="post-card">
+        <div class="category-tag">{{.CategoryName}}</div>
+
+        <a href="/post/view?id={{.ID}}" style="text-decoration: none; color: inherit;">
+            <h3 class="post-title">{{.Title}}</h3>
+        </a>
+
+        <div class="post-byline">
+            {{if .AvatarPath}}
+                <img src="{{.AvatarPath}}" class="avatar-img avatar-nav" alt="Profile">
+            {{else}}
+                <div class="avatar-initial avatar-nav">{{printf "%.1s" .AuthorName}}</div>
+            {{end}}
+            <div class="author-info">
+                <span class="author-name">By {{.AuthorName}}</span>
+                <span class="post-date">{{.CreatedAt}}</span>
+            </div>
+        </div>
         
-        {{if .AuthenticatedUser}}
-            <a href="/?filter=author&id={{.AuthenticatedUser.ID}}" style="text-decoration: none; color: #34495e; padding: 5px 10px; border-radius: 3px; background: white; border: 1px solid #bdc3c7;">My Posts</a>
-            <a href="/?filter=liked&id={{.AuthenticatedUser.ID}}" style="text-decoration: none; color: #34495e; padding: 5px 10px; border-radius: 3px; background: white; border: 1px solid #bdc3c7;">My Likes</a>
-        {{end}}
+        <div class="post-body">
+            {{.Content}}
+        </div>
 
-        <span style="color: #bdc3c7;">|</span>
-        <a href="/?filter=category&id=1" style="text-decoration: none; color: #2980b9;">Technology</a>
-        <a href="/?filter=category&id=2" style="text-decoration: none; color: #2980b9;">Science Fiction</a>
-        <a href="/?filter=category&id=3" style="text-decoration: none; color: #2980b9;">Philosophy</a>
-        <a href="/?filter=category&id=4" style="text-decoration: none; color: #2980b9;">Classic Literature</a>
-    </nav>
+        <div class="react-bar">
+            {{if $.AuthenticatedUser}}
+            <form action="/post/vote" method="POST" style="display: flex; gap: 15px;">
+                <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
+                <input type="hidden" name="post_id" value="{{.ID}}">
+                <button type="submit" name="value" value="1" class="react-btn">
+                    <img src="/static/assets/like.png" class="react-icon" alt="Like"> {{.Likes}}
+                </button>
+                <button type="submit" name="value" value="-1" class="react-btn">
+                    <img src="/static/assets/dislike.png" class="react-icon" alt="Dislike"> {{.Dislikes}}
+                </button>
+            </form>
+            {{else}}
+            <div style="display: flex; gap: 15px;">
+                <span class="react-btn"><img src="/static/assets/like.png" class="react-icon" alt="Like"> {{.Likes}}</span>
+                <span class="react-btn"><img src="/static/assets/dislike.png" class="react-icon" alt="Dislike"> {{.Dislikes}}</span>
+            </div>
+            {{end}}
+            
+            <a href="/post/view?id={{.ID}}" class="react-btn" style="text-decoration: none;">
+                <img src="/static/assets/message.png" class="react-icon" alt="Discuss"> Discuss
+            </a>
 
-    {{if .Posts}}
-        <div class="posts-list" style="display: flex; flex-direction: column; gap: 20px;">
-            {{range .Posts}}
-                <article class="post-card" style="border: 1px solid #eee; padding: 15px; border-radius: 8px; background: #fafafa;">
-                    <h3 style="margin-top: 0; margin-bottom: 10px;">
-                        <a href="/post/view?id={{.ID}}" style="text-decoration: none; color: #2c3e50;">{{.Title}}</a>
-                    </h3>
-                    
-                    <div class="post-meta" style="font-size: 0.9em; color: #7f8c8d; margin-bottom: 10px;">
-                        <span>By <strong>{{.AuthorName}}</strong></span> | 
-                        <span style="color: #27ae60;">Likes: <strong>{{.Likes}}</strong></span> |
-                        <span style="color: #e74c3c;">Dislikes: <strong>{{.Dislikes}}</strong></span>
-                    </div>
-
-                    <div class="post-tags">
-                        {{range .Categories}}
-                            <span style="background: #e0e6ed; padding: 3px 8px; border-radius: 12px; font-size: 0.8em; margin-right: 5px; color: #34495e;">
-                                {{.Name}}
-                            </span>
-                        {{end}}
-                    </div>
-                </article>
+            {{if $.AuthenticatedUser}}
+                {{if eq $.AuthenticatedUser.ID .AuthorID}}
+                <form action="/post/delete" method="POST" style="margin-left: auto;" onsubmit="return confirm('Delete this story completely?');">
+                    <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
+                    <input type="hidden" name="post_id" value="{{.ID}}">
+                    <button type="submit" class="react-btn text-danger">🗑 Delete</button>
+                </form>
+                {{end}}
             {{end}}
         </div>
+    </article>
     {{else}}
-        <p>No posts found. Try adjusting your filters or be the first to start a discussion!</p>
+        <div class="post-card" style="text-align: center; padding: 50px; border: 1px dashed var(--border-light); background: transparent; box-shadow: none;">
+            <p style="font-weight: 500; color: var(--text-muted); font-family: 'Inter', sans-serif;">The library is quiet... share a story!</p>
+        </div>
     {{end}}
 {{end}}

@@ -1,19 +1,19 @@
 package database
 
 import (
-	"database/sql" // Added this to resolve the 'undefined: sql' error
+	"database/sql"
 	"os"
 )
 
-// SetupSchema reads our migrations.sql file and executes it against the DB.
+// SetupSchema reads the migrations file and executes it against the database.
+// STUDENT NOTE: We use os.ReadFile to pull the raw SQL and execute
+// it as a single multi-statement blob.
 func SetupSchema(db *sql.DB, filepath string) error {
-	// Read the migrations file from the disk.
-	schema, err := os.ReadFile(filepath)
+	script, err := os.ReadFile(filepath)
 	if err != nil {
 		return err
 	}
 
-	// Execute the SQL code to build the tables.
-	_, err = db.Exec(string(schema))
+	_, err = db.Exec(string(script))
 	return err
 }

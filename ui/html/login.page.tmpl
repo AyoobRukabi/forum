@@ -3,25 +3,30 @@
 {{define "title"}}Log In{{end}}
 
 {{define "main"}}
-    <h2>Log In to Literary Lions</h2>
-
+<div class="post-card" style="max-width: 500px; margin: 40px auto; text-align: center; padding: 50px;">
+    <h2 style="font-size: 2.5rem; margin-bottom: 35px; color: var(--text-dark);">Member Login</h2>
+    
     {{if .ErrorMessage}}
-        <div class="error-banner" style="background-color: #f8d7da; color: #721c24; padding: 12px; border: 1px solid #f5c6cb; border-radius: 5px; margin-bottom: 20px;">
-            <strong>Access Denied:</strong> {{.ErrorMessage}}
+        <div style="background: #F8D7DA; color: #721C24; padding: 12px; border-radius: 4px; margin-bottom: 25px; font-weight: 500; font-family: 'Inter', sans-serif;">
+            {{.ErrorMessage}}
         </div>
     {{end}}
 
-    <form action="/user/login" method="POST" style="max-width: 400px; display: flex; flex-direction: column; gap: 15px;">
+    <form action="/user/login" method="POST" style="display: flex; flex-direction: column; gap: 20px; text-align: left;">
         <div>
-            <label style="display: block; margin-bottom: 5px; font-weight: bold;">Email:</label>
-            <input type="email" name="email" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+            <label style="display: block; font-size: 0.85rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; font-family: 'Inter', sans-serif;">Email Address</label>
+            <input type="email" name="email" required placeholder="name@example.com">
         </div>
         <div>
-            <label style="display: block; margin-bottom: 5px; font-weight: bold;">Password:</label>
-            <input type="password" name="password" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+            <label style="display: block; font-size: 0.85rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; font-family: 'Inter', sans-serif;">Password</label>
+            <input type="password" name="password" required placeholder="••••••••">
         </div>
-        <button type="submit" style="padding: 10px; background-color: #27ae60; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px;">Log In</button>
+        
+        <button type="submit" class="btn-primary" style="margin-top: 15px; padding: 16px; font-size: 1.1rem; border-radius: 2px;">Access the Pride</button>
     </form>
     
-    <p style="margin-top: 15px;">Don't have an account? <a href="/user/signup" style="color: #2980b9;">Sign Up</a></p>
+    <p style="margin-top: 35px; font-weight: 500; color: var(--text-muted); font-family: 'Inter', sans-serif;">
+        New here? <a href="/user/signup" style="color: var(--text-dark); font-weight: 700; text-decoration: none;">Register Now</a>
+    </p>
+</div>
 {{end}}
