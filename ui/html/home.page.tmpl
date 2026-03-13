@@ -3,29 +3,32 @@
 {{define "title"}}Home{{end}}
 
 {{define "main"}}
-    <h2>Latest Book Discussions</h2>
+    <h2 style="margin-bottom: 30px;">Latest Book Discussions</h2>
     {{if .Posts}}
         {{range .Posts}}
-            <article class="post">
+            <article class="post" style="margin-bottom: 40px; padding: 20px; border: 1px solid #ddd; border-radius: 8px;">
                 <header>
-                    <h3><a href="/post/view?id={{.ID}}">{{.Title}}</a></h3>
-                    <p>By <strong>{{.AuthorName}}</strong></p>
+                    <h3 style="margin-top: 0;"><a href="/post/view?id={{.ID}}" style="text-decoration: none; color: #2980b9;">{{.Title}}</a></h3>
+                    <p style="font-size: 0.9em; color: #666;">By <strong>{{.AuthorName}}</strong></p>
                 </header>
                 
-                <div class="content">
-                    {{.Content}}
+                <div class="content" style="margin: 15px 0; color: #444;">
+                    {{if gt (len .Content) 200}}
+                        {{slice .Content 0 200}}...
+                    {{else}}
+                        {{.Content}}
+                    {{end}}
                 </div>
 
-                <div class="metadata">
+                <div class="metadata" style="font-size: 0.9em;">
                     <p>Categories: 
                         {{range .Categories}}
-                            <span class="badge">{{.Name}}</span>
+                            <span style="background: #f9f9f9; padding: 2px 8px; border-radius: 4px; border: 1px solid #eee; margin-right: 5px;">{{.Name}}</span>
                         {{end}}
                     </p>
                     <p>Score: <strong>{{.TotalScore}}</strong></p>
                 </div>
             </article>
-            <hr>
         {{end}}
     {{else}}
         <p>No posts yet. Be the first to start a discussion!</p>

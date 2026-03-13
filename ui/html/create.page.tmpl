@@ -1,0 +1,37 @@
+{{template "base" .}}
+
+{{define "title"}}Create a New Post{{end}}
+
+{{define "main"}}
+<div class="create-post-container" style="max-width: 600px; margin: 40px auto; padding: 25px; border: 1px solid #ddd; border-radius: 8px; background-color: #fcfcfc;">
+    <h2 style="color: #2c3e50; margin-bottom: 20px; border-bottom: 2px solid #eee; padding-bottom: 10px;">Start a Discussion</h2>
+    
+    <form action="/post/create" method="POST">
+        <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 8px; font-weight: bold; color: #333;">Title:</label>
+            <input type="text" name="title" required placeholder="What's on your mind?" style="width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font-size: 16px;">
+        </div>
+
+        <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 8px; font-weight: bold; color: #333;">Content:</label>
+            <textarea name="content" required placeholder="Write your post here..." style="width: 100%; height: 200px; padding: 12px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font-family: inherit; font-size: 15px; resize: vertical;"></textarea>
+        </div>
+
+        <div style="margin-bottom: 25px;">
+            <label style="display: block; margin-bottom: 10px; font-weight: bold; color: #333;">Categories (Select at least one):</label>
+            <div style="display: flex; gap: 15px; flex-wrap: wrap; background: #fff; padding: 15px; border: 1px solid #eee; border-radius: 4px;">
+                
+                <label style="cursor: pointer;"><input type="checkbox" name="categories" value="1"> Technology</label>
+                <label style="cursor: pointer;"><input type="checkbox" name="categories" value="2"> Science Fiction</label>
+                <label style="cursor: pointer;"><input type="checkbox" name="categories" value="3"> Philosophy</label>
+                <label style="cursor: pointer;"><input type="checkbox" name="categories" value="4"> Classic Literature</label>
+                
+            </div>
+        </div>
+        
+        <button type="submit" style="width: 100%; padding: 12px; background-color: #27ae60; color: white; border: none; border-radius: 4px; font-size: 16px; font-weight: bold; cursor: pointer;">
+            Publish Post
+        </button>
+    </form>
+</div>
+{{end}}

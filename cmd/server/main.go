@@ -6,73 +6,136 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
-	"literary-lions/internal/auth"      // Handles password logic and sessions
-	"literary-lions/internal/database"  // Handles SQLite connection and schema
-	"literary-lions/internal/forum"     // Handles post logic and template rendering
-	"literary-lions/internal/middleware" // Handles security headers and auth checks
+	"literary-lions/internal/auth"
+	"literary-lions/internal/database"
+	"literary-lions/internal/forum"
+	"literary-lions/internal/middleware"
 )
 
 func main() {
-	// Step 1: Initialize the database connection.
-	// We use the data/ folder to persist our SQLite file.
+	// Initialize the database connection.
 	db, err := database.InitDB("./data/forum.db")
 	if err != nil {
-		log.Fatalf("Critical: Could not initialize database: %v", err)
+		log.Fatalf("Critical Error: Database failed: %v", err)
 	}
 
-	// Step 2: Execute the schema migrations.
-	// This builds our tables (Users, Posts, Votes, etc.) if they don't exist.
+	// Run schema migrations.
 	err = database.SetupSchema(db, "./internal/database/migrations.sql")
 	if err != nil {
-		log.Fatalf("Critical: Could not run migrations: %v", err)
+		log.Fatalf("Critical Error: Migration failed: %v", err)
 	}
 
-	// Step 3: Setup the Multiplexer (Router).
+	// Setup the HTTP Router.
 	mux := http.NewServeMux()
 
-	// Home Route - Fetches posts and renders the landing page.
+	// ---------------------------------------------------------
+	// Route: Home Page
+	// ---------------------------------------------------------
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
 			return
 		}
-		// Fetch latest 10 posts using the Scientist's optimized query.
-		posts, err := forum.GetPosts(db, 0, 10)
-		if err != nil {
-			log.Printf("Error fetching posts: %v", err)
-			http.Error(w, "Internal Server Error", 500)
-			return
+
+		// Extract user from context if they are logged in
+		var authUser *middleware.UserSession
+		if val := r.Context().Value(middleware.UserKey); val != nil {
+			u := val.(middleware.UserSession)
+			authUser = &u
 		}
-		data := forum.TemplateData{Posts: posts}
+
+		var uid int64
+		if authUser != nil {
+			uid = authUser.ID
+		}
+
+		posts, _ := forum.GetPosts(db, uid, 10)
+
+		// Pass the data cleanly
+		data := forum.TemplateData{
+			Posts:             posts,
+			AuthenticatedUser: authUser,
+		}
 		forum.RenderTemplate(w, r, "home.page.tmpl", data)
 	})
 
-	// Signup Routes (GET to show form, POST to process data).
+	// ---------------------------------------------------------
+	// Routes: Authentication
+	// ---------------------------------------------------------
 	mux.HandleFunc("/user/signup", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			forum.RenderTemplate(w, r, "signup.page.tmpl", nil)
+			// Extract user to maintain navbar state even on auth pages
+			var authUser *middleware.UserSession
+			if val := r.Context().Value(middleware.UserKey); val != nil {
+				u := val.(middleware.UserSession)
+				authUser = &u
+			}
+			// FIX: Pass TemplateData instead of nil
+			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{AuthenticatedUser: authUser})
 			return
 		}
 		auth.SignupHandler(db)(w, r)
 	})
 
-	// Login Routes (GET to show form, POST to process data).
 	mux.HandleFunc("/user/login", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			forum.RenderTemplate(w, r, "login.page.tmpl", nil)
+			var authUser *middleware.UserSession
+			if val := r.Context().Value(middleware.UserKey); val != nil {
+				u := val.(middleware.UserSession)
+				authUser = &u
+			}
+			// FIX: Pass TemplateData instead of nil
+			forum.RenderTemplate(w, r, "login.page.tmpl", forum.TemplateData{AuthenticatedUser: authUser})
 			return
 		}
 		auth.LoginHandler(db)(w, r)
 	})
 
-	// Step 4: Layer the Middleware.
-	// We wrap our mux in the Auth check, then wrap that in Security Headers.
+	mux.HandleFunc("/user/logout", auth.LogoutHandler(db))
+
+	// ---------------------------------------------------------
+	// Routes: Forum & Comments
+	// ---------------------------------------------------------
+	mux.HandleFunc("/post/create", forum.CreatePostHandler(db))
+
+	mux.HandleFunc("/post/view", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		var authUser *middleware.UserSession
+		if val := r.Context().Value(middleware.UserKey); val != nil {
+			u := val.(middleware.UserSession)
+			authUser = &u
+		}
+		var uid int64
+		if authUser != nil {
+			uid = authUser.ID
+		}
+
+		post, _ := forum.GetPostByID(db, uid, id)
+		comments, _ := forum.GetCommentsByPostID(db, uid, id)
+
+		forum.RenderTemplate(w, r, "post.page.tmpl", forum.TemplateData{
+			Post:              post,
+			Comments:          comments,
+			AuthenticatedUser: authUser,
+		})
+	})
+
+	mux.HandleFunc("/post/vote", forum.PostVoteHandler(db))
+	mux.HandleFunc("/comment/create", forum.CommentCreateHandler(db))
+
+	// Layer Security and Auth Middleware
 	handler := middleware.SecurityHeaders(middleware.AuthMiddleware(db)(mux))
 
-	// Step 5: Configure the HTTP Server parameters.
+	// Server Configuration
 	srv := &http.Server{
 		Addr:         ":8080",
 		Handler:      handler,
@@ -81,17 +144,14 @@ func main() {
 		WriteTimeout: 10 * time.Second,
 	}
 
-	// Step 6: Graceful Shutdown Implementation.
-	// This ensures SQLite finishes writes before the process exits.
+	// Graceful Shutdown
 	shutdownError := make(chan error)
 	go func() {
 		quit := make(chan os.Signal, 1)
 		signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 		s := <-quit
 
-		log.Printf("Shutting down server... (Signal: %s)", s)
-
-		// Create a 30-second context for the shutdown deadline.
+		log.Printf("Shutting down... (Signal: %s)", s)
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
@@ -100,24 +160,16 @@ func main() {
 			shutdownError <- err
 		}
 
-		// Close the DB connection pool.
-		log.Println("Closing database connections...")
 		db.Close()
 		shutdownError <- nil
 	}()
 
-	// Step 7: Launch the Server.
+	// Launch
 	log.Printf("Starting server on http://localhost:8080")
 	err = srv.ListenAndServe()
 	if err != http.ErrServerClosed {
 		log.Fatalf("Server crash: %v", err)
 	}
-
-	// Wait for the shutdown routine to finish.
-	err = <-shutdownError
-	if err != nil {
-		log.Fatalf("Shutdown failed: %v", err)
-	}
-
-	log.Println("Server exited gracefully.")
+	<-shutdownError
+	log.Println("Server exited cleanly.")
 }

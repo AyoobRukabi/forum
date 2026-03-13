@@ -48,6 +48,7 @@ func SignupHandler(db *sql.DB) http.HandlerFunc {
 		http.Redirect(w, r, "/user/login", http.StatusSeeOther)
 	}
 }
+
 // LoginHandler verifies credentials and starts a new session.
 func LoginHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -88,8 +89,37 @@ func LoginHandler(db *sql.DB) http.HandlerFunc {
 			Value:    token,
 			Path:     "/",
 			Expires:  time.Now().Add(24 * time.Hour),
-			HttpOnly: true,     // Protect against XSS
+			HttpOnly: true,                    // Protect against XSS
 			SameSite: http.SameSiteStrictMode, // Protect against CSRF
+		})
+
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	}
+}
+
+// LogoutHandler destroys the session and clears the browser cookie.
+func LogoutHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// Only allow POST for logout to prevent CSRF logout attacks.
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		// Get the session token from the cookie.
+		cookie, err := r.Cookie("session_token")
+		if err == nil {
+			// Delete the session from our database.
+			query := `DELETE FROM sessions WHERE id = ?`
+			db.Exec(query, cookie.Value)
+		}
+
+		// Instruct the browser to delete the cookie by setting MaxAge to -1.
+		http.SetCookie(w, &http.Cookie{
+			Name:   "session_token",
+			Value:  "",
+			Path:   "/",
+			MaxAge: -1,
 		})
 
 		http.Redirect(w, r, "/", http.StatusSeeOther)

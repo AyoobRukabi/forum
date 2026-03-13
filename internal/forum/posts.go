@@ -2,31 +2,30 @@ package forum
 
 import (
 	"database/sql"
+	"encoding/json"
+	"literary-lions/internal/middleware"
+	"log" // <-- Added for debugging database errors
+	"net/http"
+	"strconv"
 )
 
 // GetPosts retrieves a list of posts with all metadata in one query.
-// It uses the Scientist's O(1) query dispatch to avoid N+1 issues.
 func GetPosts(db *sql.DB, currentUserID int64, limit int) ([]PostDTO, error) {
-	// The query uses subqueries to calculate scores and aggregate categories into JSON.
 	query := `
-	SELECT 
-		p.id, 
-		p.title, 
-		p.content, 
-		strftime('%s', p.created_at) AS created_at,
-		u.username,
-		(SELECT COALESCE(SUM(vote_value), 0) FROM votes WHERE post_id = p.id) AS total_score,
-		(SELECT vote_value FROM votes WHERE post_id = p.id AND user_id = ?) AS user_vote,
-		(
-			SELECT JSON_GROUP_ARRAY(JSON_OBJECT('id', c.id, 'name', c.name))
-			FROM categories c
-			JOIN post_categories pc ON c.id = pc.category_id
-			WHERE pc.post_id = p.id
-		) AS categories_json
-	FROM posts p
-	JOIN users u ON p.author_id = u.id
-	ORDER BY p.created_at DESC
-	LIMIT ?;`
+    SELECT 
+        p.id, p.title, p.content, strftime('%s', p.created_at) AS created_at, u.username,
+        (SELECT COALESCE(SUM(vote_value), 0) FROM votes WHERE post_id = p.id) AS total_score,
+        (SELECT vote_value FROM votes WHERE post_id = p.id AND user_id = ?) AS user_vote,
+        (
+            SELECT JSON_GROUP_ARRAY(JSON_OBJECT('id', c.id, 'name', c.name))
+            FROM categories c
+            JOIN post_categories pc ON c.id = pc.category_id
+            WHERE pc.post_id = p.id
+        ) AS categories_json
+    FROM posts p
+    JOIN users u ON p.author_id = u.id
+    ORDER BY p.created_at DESC
+    LIMIT ?;`
 
 	rows, err := db.Query(query, currentUserID, limit)
 	if err != nil {
@@ -37,36 +36,58 @@ func GetPosts(db *sql.DB, currentUserID int64, limit int) ([]PostDTO, error) {
 	var posts []PostDTO
 	for rows.Next() {
 		var p PostDTO
-		err := rows.Scan(
-			&p.ID, 
-			&p.Title, 
-			&p.Content, 
-			&p.CreatedAt, 
-			&p.AuthorName, 
-			&p.TotalScore, 
-			&p.UserVote, 
-			&p.CategoriesJSON,
-		)
+		err := rows.Scan(&p.ID, &p.Title, &p.Content, &p.CreatedAt, &p.AuthorName, &p.TotalScore, &p.UserVote, &p.CategoriesJSON)
 		if err != nil {
 			return nil, err
 		}
+
+		if len(p.CategoriesJSON) > 0 {
+			json.Unmarshal(p.CategoriesJSON, &p.Categories)
+		}
 		posts = append(posts, p)
 	}
-
 	return posts, nil
 }
+
+// GetPostByID fetches a specific post and its metadata.
+func GetPostByID(db *sql.DB, currentUserID int64, postID int64) (*PostDTO, error) {
+	query := `
+	SELECT 
+		p.id, p.title, p.content, strftime('%s', p.created_at), u.username,
+		(SELECT COALESCE(SUM(vote_value), 0) FROM votes WHERE post_id = p.id) AS total_score,
+		(SELECT vote_value FROM votes WHERE post_id = p.id AND user_id = ?) AS user_vote,
+		(
+			SELECT JSON_GROUP_ARRAY(JSON_OBJECT('id', c.id, 'name', c.name))
+			FROM categories c
+			JOIN post_categories pc ON c.id = pc.category_id
+			WHERE pc.post_id = p.id
+		) AS categories_json
+	FROM posts p
+	JOIN users u ON p.author_id = u.id
+	WHERE p.id = ?`
+
+	var p PostDTO
+	err := db.QueryRow(query, currentUserID, postID).Scan(
+		&p.ID, &p.Title, &p.Content, &p.CreatedAt, &p.AuthorName, &p.TotalScore, &p.UserVote, &p.CategoriesJSON,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(p.CategoriesJSON) > 0 {
+		json.Unmarshal(p.CategoriesJSON, &p.Categories)
+	}
+	return &p, nil
+}
+
 // CreatePost saves a new post and its categories using a transaction.
-// We use a transaction to make sure the post and its categories are saved together.
 func CreatePost(db *sql.DB, authorID int64, title, content string, categoryIDs []int64) (int64, error) {
-	// Start the transaction.
 	tx, err := db.Begin()
 	if err != nil {
 		return 0, err
 	}
-	// If anything fails, we roll back the changes so the DB stays clean.
 	defer tx.Rollback()
 
-	// 1. Insert the main post data.
 	query := `INSERT INTO posts (author_id, title, content) VALUES (?, ?, ?)`
 	result, err := tx.Exec(query, authorID, title, content)
 	if err != nil {
@@ -78,7 +99,6 @@ func CreatePost(db *sql.DB, authorID int64, title, content string, categoryIDs [
 		return 0, err
 	}
 
-	// 2. Link the post to each category in our junction table.
 	categoryQuery := `INSERT INTO post_categories (post_id, category_id) VALUES (?, ?)`
 	for _, catID := range categoryIDs {
 		_, err := tx.Exec(categoryQuery, postID, catID)
@@ -87,6 +107,76 @@ func CreatePost(db *sql.DB, authorID int64, title, content string, categoryIDs [
 		}
 	}
 
-	// Commit the transaction to finalize the changes on disk.
 	return postID, tx.Commit()
+}
+
+// CreatePostHandler manages the HTTP lifecycle for creating a new post.
+func CreatePostHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		val := r.Context().Value(middleware.UserKey)
+		if val == nil {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		user := val.(middleware.UserSession)
+
+		if r.Method == http.MethodGet {
+			RenderTemplate(w, r, "create.page.tmpl", TemplateData{AuthenticatedUser: &user})
+			return
+		}
+
+		if r.Method == http.MethodPost {
+			r.ParseForm()
+			title := r.Form.Get("title")
+			content := r.Form.Get("content")
+			categoryStrs := r.Form["categories"]
+
+			var categoryIDs []int64
+			for _, s := range categoryStrs {
+				id, _ := strconv.ParseInt(s, 10, 64)
+				categoryIDs = append(categoryIDs, id)
+			}
+
+			_, err := CreatePost(db, user.ID, title, content, categoryIDs)
+			if err != nil {
+				// NEW: This will print the exact database crash reason to your terminal!
+				log.Printf("Database Error during CreatePost: %v", err)
+				http.Error(w, "Internal Server Error", 500)
+				return
+			}
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+		}
+	}
+}
+
+// PostViewHandler displays a single post.
+func PostViewHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		idStr := r.URL.Query().Get("id")
+		postID, err := strconv.ParseInt(idStr, 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		var currentUserID int64
+		var authUser *middleware.UserSession
+		if val := r.Context().Value(middleware.UserKey); val != nil {
+			u := val.(middleware.UserSession)
+			authUser = &u
+			currentUserID = u.ID
+		}
+
+		post, err := GetPostByID(db, currentUserID, postID)
+		if err != nil {
+			log.Printf("Database Error fetching Post ID %d: %v", postID, err)
+			http.NotFound(w, r)
+			return
+		}
+
+		RenderTemplate(w, r, "post.page.tmpl", TemplateData{
+			Post:              post,
+			AuthenticatedUser: authUser,
+		})
+	}
 }
