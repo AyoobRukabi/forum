@@ -1,0 +1,9 @@
+# Ignore local compiled Windows binaries
+forum.exe
+forum
+
+# Ignore the local database so the container starts fresh
+data/
+
+# Ignore git history to keep the image small
+.git/
