@@ -1,9 +1,14 @@
-# Ignore local compiled Windows binaries
-forum.exe
-forum
-
-# Ignore the local database so the container starts fresh
+# Exclude local database files
 data/
+*.db
+*.db-journal
 
-# Ignore git history to keep the image small
+# Exclude local uploads to start fresh
+ui/static/uploads/avatars/*
+
+# Exclude Git files
 .git/
+
+# Exclude IDE folders
+.vscode/
+.idea/

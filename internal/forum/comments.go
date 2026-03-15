@@ -44,19 +44,26 @@ func GetCommentsByPostID(db *sql.DB, userID, postID int64) ([]Comment, error) {
 		allComments = append(allComments, c)
 	}
 
-	var threadedComments []Comment
 	commentMap := make(map[int64]*Comment)
 
+	// Pass 1: Put all comments in a map for easy parent lookup
 	for i := range allComments {
 		commentMap[allComments[i].ID] = &allComments[i]
 	}
 
+	// Pass 2: Attach children to parents inside the map
 	for i := range allComments {
 		if allComments[i].ParentID != nil {
 			if parent, exists := commentMap[*allComments[i].ParentID]; exists {
 				parent.Replies = append(parent.Replies, allComments[i])
 			}
-		} else {
+		}
+	}
+
+	// Pass 3: Gather the root comments AFTER the tree is built
+	var threadedComments []Comment
+	for i := range allComments {
+		if allComments[i].ParentID == nil {
 			threadedComments = append(threadedComments, allComments[i])
 		}
 	}
@@ -106,7 +113,11 @@ func CommentCreateHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		http.Redirect(w, r, r.Header.Get("Referer"), http.StatusSeeOther)
+		redirectURL := r.Header.Get("Referer")
+		if redirectURL == "" {
+			redirectURL = "/post/view?id=" + strconv.FormatInt(postID, 10)
+		}
+		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"literary-lions/internal/middleware"
 )
@@ -14,7 +15,7 @@ func GetPosts(db *sql.DB, currentUserID int64, limit int, filter string, filterI
     SELECT 
         p.id, p.author_id, u.username, IFNULL(u.avatar_path, '') as avatar_path, 
         p.title, p.content, p.created_at,
-        IFNULL(cat.name, 'General') as category_name,
+        IFNULL(GROUP_CONCAT(cat.name, '||'), 'General') as category_names,
         (SELECT COUNT(*) FROM votes WHERE post_id = p.id AND vote_value = 1) AS likes,
         (SELECT COUNT(*) FROM votes WHERE post_id = p.id AND vote_value = -1) AS dislikes
     FROM posts p
@@ -42,6 +43,8 @@ func GetPosts(db *sql.DB, currentUserID int64, limit int, filter string, filterI
 		args = append(args, wildcard, wildcard)
 	}
 
+	baseQuery += ` GROUP BY p.id`
+
 	if sort == "oldest" {
 		baseQuery += ` ORDER BY p.created_at ASC LIMIT ?`
 	} else if sort == "liked" {
@@ -62,12 +65,16 @@ func GetPosts(db *sql.DB, currentUserID int64, limit int, filter string, filterI
 	for rows.Next() {
 		var p Post
 		var rawDate string
-		err := rows.Scan(&p.ID, &p.AuthorID, &p.AuthorName, &p.AvatarPath, &p.Title, &p.Content, &rawDate, &p.CategoryName, &p.Likes, &p.Dislikes)
+		var rawCategories string
+		err := rows.Scan(&p.ID, &p.AuthorID, &p.AuthorName, &p.AvatarPath, &p.Title, &p.Content, &rawDate, &rawCategories, &p.Likes, &p.Dislikes)
 		if err != nil {
 			return nil, err
 		}
 
 		p.CreatedAt = FormatDate(rawDate)
+		if rawCategories != "" {
+			p.Categories = strings.Split(rawCategories, "||")
+		}
 		posts = append(posts, p)
 	}
 	return posts, nil
@@ -77,25 +84,30 @@ func GetPosts(db *sql.DB, currentUserID int64, limit int, filter string, filterI
 func GetPostByID(db *sql.DB, userID, postID int64) (Post, error) {
 	var p Post
 	var rawDate string
+	var rawCategories string
 	query := `
     SELECT 
         p.id, p.author_id, u.username, IFNULL(u.avatar_path, '') as avatar_path, 
         p.title, p.content, p.created_at,
-        IFNULL(cat.name, 'General') as category_name,
+        IFNULL(GROUP_CONCAT(cat.name, '||'), 'General') as category_names,
         (SELECT COUNT(*) FROM votes WHERE post_id = p.id AND vote_value = 1) AS likes,
         (SELECT COUNT(*) FROM votes WHERE post_id = p.id AND vote_value = -1) AS dislikes
     FROM posts p
     JOIN users u ON p.author_id = u.id
     LEFT JOIN post_categories pc ON p.id = pc.post_id
     LEFT JOIN categories cat ON pc.category_id = cat.id
-    WHERE p.id = ?`
+    WHERE p.id = ?
+    GROUP BY p.id`
 
 	err := db.QueryRow(query, postID).Scan(
-		&p.ID, &p.AuthorID, &p.AuthorName, &p.AvatarPath, &p.Title, &p.Content, &rawDate, &p.CategoryName, &p.Likes, &p.Dislikes,
+		&p.ID, &p.AuthorID, &p.AuthorName, &p.AvatarPath, &p.Title, &p.Content, &rawDate, &rawCategories, &p.Likes, &p.Dislikes,
 	)
 
 	if err == nil {
 		p.CreatedAt = FormatDate(rawDate)
+		if rawCategories != "" {
+			p.Categories = strings.Split(rawCategories, "||")
+		}
 	}
 	return p, err
 }
@@ -111,6 +123,7 @@ func CreatePostHandler(db *sql.DB) http.HandlerFunc {
 		session := val.(*middleware.UserSession)
 
 		if r.Method == http.MethodGet {
+			// DEV NOTE: Fixed the bug here by removing the "forum." prefix
 			RenderTemplate(w, r, "create.page.tmpl", TemplateData{AuthenticatedUser: session})
 			return
 		}

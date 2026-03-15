@@ -7,7 +7,6 @@ import (
 	"literary-lions/internal/middleware"
 )
 
-// FormatDate converts a database timestamp into a human-readable editorial format.
 func FormatDate(raw string) string {
 	t, err := time.Parse(time.RFC3339, raw)
 	if err != nil {
@@ -19,7 +18,6 @@ func FormatDate(raw string) string {
 	return t.Format("Jan 02, 2006")
 }
 
-// TemplateData is the master structure passed to all HTML templates.
 type TemplateData struct {
 	Title             string
 	Posts             []Post
@@ -34,7 +32,6 @@ type TemplateData struct {
 	ActiveTab         string
 }
 
-// UserProfile holds metadata for a specific member's dashboard.
 type UserProfile struct {
 	Username   string
 	AvatarPath string
@@ -43,32 +40,29 @@ type UserProfile struct {
 	TotalLikes int
 }
 
-// Post represents a literary submission.
 type Post struct {
-	ID           int64
-	AuthorID     int64
-	AuthorName   string
-	AvatarPath   string
-	Title        string
-	Content      string
-	CategoryName string
-	Likes        int
-	Dislikes     int
-	CreatedAt    string
+	ID         int64
+	AuthorID   int64
+	AuthorName string
+	AvatarPath string
+	Title      string
+	Content    string
+	Categories []string // Changed to a slice of strings for multiple tags
+	Likes      int
+	Dislikes   int
+	CreatedAt  string
 }
 
-// Comment represents a thought or a reply.
-// DEV NOTE: ParentID is a pointer to handle NULLs for top-level comments.
 type Comment struct {
 	ID         int64
 	PostID     int64
 	AuthorID   int64
-	ParentID   *int64 // Points to parent if this is a reply
+	ParentID   *int64
 	AuthorName string
 	AvatarPath string
 	Content    string
 	Likes      int
 	Dislikes   int
 	CreatedAt  string
-	Replies    []Comment // Holds the nested tree of replies
+	Replies    []Comment
 }

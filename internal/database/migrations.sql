@@ -50,20 +50,18 @@ CREATE TABLE IF NOT EXISTS comments (
     FOREIGN KEY(parent_id) REFERENCES comments(id) ON DELETE CASCADE
 );
 
-/* DEV NOTE: This UNIQUE constraint is what prevents the 'Internal Server Error' 
-   when a user tries to change their vote. It allows 'INSERT OR REPLACE' to work. */
 CREATE TABLE IF NOT EXISTS votes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     post_id INTEGER,
     comment_id INTEGER,
     vote_value INTEGER NOT NULL CHECK(vote_value IN (1, -1)),
-    UNIQUE(user_id, post_id, comment_id),
     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY(post_id) REFERENCES posts(id) ON DELETE CASCADE,
     FOREIGN KEY(comment_id) REFERENCES comments(id) ON DELETE CASCADE
 );
 
+/* DEV NOTE: Unified list of 8 categories */
 INSERT OR IGNORE INTO categories (id, name) VALUES 
-(1, 'Fantasy'), (2, 'Horror'), (3, 'Sci-Fi'), 
-(4, 'Non-Fiction'), (5, 'Poetry'), (6, 'Mystery'), (7, 'Romance');
+(1, 'Fantasy'), (2, 'Horror'), (3, 'Sci-Fi'), (4, 'Non-Fiction'), 
+(5, 'Poetry'), (6, 'Mystery'), (7, 'Romance'), (8, 'Drama');

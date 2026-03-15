@@ -1,53 +1,41 @@
-# syntax=docker/dockerfile:1
-
-# ==========================================================
-# STAGE 1: Build Stage
-# We use the golang alpine image to compile the binary.
-# ==========================================================
+# Dev Note: Using Alpine as the builder because it keeps the footprint minimal.
 FROM golang:alpine AS builder
 
-# Spec Requirement: Apply metadata to Docker objects
-LABEL maintainer="Literary Lions Dev Team"
-LABEL version="1.0"
-LABEL description="Literary Lions Forum - Book Club Platform"
+# Dev Note: We must install gcc and musl-dev here because the go-sqlite3 driver requires CGO to compile properly.
+RUN apk add --no-cache gcc musl-dev
 
 WORKDIR /app
 
-# We need gcc and musl-dev because the go-sqlite3 driver requires CGO to compile
-RUN apk add --no-cache gcc musl-dev
-
-# Download Go modules first to leverage Docker caching
-COPY go.mod ./
-# Note: If you also have a go.sum file in your folder, change the line above to: COPY go.mod go.sum ./
+COPY go.mod go.sum ./
 RUN go mod download
 
-# Copy the rest of the source code into the builder
 COPY . .
 
-# Build the binary. CGO_ENABLED=1 is strictly required for SQLite.
-RUN CGO_ENABLED=1 GOOS=linux go build -o forum ./cmd/server
+# Dev Note: CGO_ENABLED=1 is mandatory here to ensure the C-based SQLite driver compiles successfully for the Linux container.
+RUN CGO_ENABLED=1 GOOS=linux go build -o forum-app ./cmd/server/main.go
 
-# ==========================================================
-# STAGE 2: Final Stage
-# We use a clean alpine image to run the compiled binary, 
-# leaving all the heavy Go compiler tools behind.
-# ==========================================================
+# --- Final Stage ---
+# Dev Note: Starting fresh with a lean Alpine image for the final runtime.
 FROM alpine:latest
 
-WORKDIR /root/
+# Dev Note: Adding certificates for secure external web traffic. Standard best practice for production deployments.
+RUN apk add --no-cache ca-certificates
 
-# Create the data directory so SQLite has a place to generate forum.db safely
-RUN mkdir -p /root/data
+WORKDIR /app
 
-# Copy the compiled binary from the builder stage
-COPY --from=builder /app/forum .
+# Dev Note: Applying standard OCI metadata directly to the image so it's statically visible in the repository.
+LABEL org.opencontainers.image.title="literary-lions-forum" \
+    org.opencontainers.image.description="Book club forum built with Go, SQLite and Docker" \
+    org.opencontainers.image.authors="Abderahmane Nouari"
 
-# Copy the necessary frontend and database template files
+# Dev Note: Explicitly building the directory tree before copying files to prevent any fragile path-resolution errors.
+RUN mkdir -p internal/database data ui/static/uploads/avatars
+
+COPY --from=builder /app/forum-app .
 COPY --from=builder /app/ui ./ui
-COPY --from=builder /app/internal/database/migrations.sql ./internal/database/
+COPY --from=builder /app/internal/database/migrations.sql ./internal/database/migrations.sql
 
-# Expose the port our Go server listens on
 EXPOSE 8080
 
-# Command to execute when the container spins up
-CMD ["./forum"]
+# Dev Note: Execute the compiled binary to start the server.
+CMD ["./forum-app"]

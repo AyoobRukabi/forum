@@ -9,7 +9,6 @@ import (
 	"literary-lions/internal/middleware"
 )
 
-// PostVoteHandler manages upvotes and downvotes for stories.
 func PostVoteHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -30,13 +29,17 @@ func PostVoteHandler(db *sql.DB) http.HandlerFunc {
 		postID, _ := strconv.ParseInt(r.FormValue("post_id"), 10, 64)
 		value, _ := strconv.Atoi(r.FormValue("value"))
 
-		// DEV NOTE: We use ON CONFLICT to update the existing vote if the user changes it.
-		// This requires the UNIQUE(user_id, post_id, comment_id) constraint in your migrations.sql.
-		_, err := db.Exec(`
-			INSERT INTO votes (user_id, post_id, vote_value) 
-			VALUES (?, ?, ?)
-			ON CONFLICT(user_id, post_id, comment_id) DO UPDATE SET vote_value = EXCLUDED.vote_value`,
-			session.ID, postID, value)
+		// FOOLPROOF GO LOGIC: Check if vote exists first, bypassing SQLite NULL issues
+		var existingVoteID int64
+		err := db.QueryRow("SELECT id FROM votes WHERE user_id = ? AND post_id = ?", session.ID, postID).Scan(&existingVoteID)
+
+		if err == sql.ErrNoRows {
+			// Vote does not exist, insert a new one
+			_, err = db.Exec("INSERT INTO votes (user_id, post_id, vote_value) VALUES (?, ?, ?)", session.ID, postID, value)
+		} else if err == nil {
+			// Vote exists, update the value
+			_, err = db.Exec("UPDATE votes SET vote_value = ? WHERE id = ?", value, existingVoteID)
+		}
 
 		if err != nil {
 			log.Printf("Vote Error (Post): %v", err)
@@ -48,7 +51,6 @@ func PostVoteHandler(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-// CommentVoteHandler manages upvotes and downvotes for comments and replies.
 func CommentVoteHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -69,11 +71,14 @@ func CommentVoteHandler(db *sql.DB) http.HandlerFunc {
 		commentID, _ := strconv.ParseInt(r.FormValue("comment_id"), 10, 64)
 		value, _ := strconv.Atoi(r.FormValue("value"))
 
-		_, err := db.Exec(`
-			INSERT INTO votes (user_id, comment_id, vote_value) 
-			VALUES (?, ?, ?)
-			ON CONFLICT(user_id, post_id, comment_id) DO UPDATE SET vote_value = EXCLUDED.vote_value`,
-			session.ID, commentID, value)
+		var existingVoteID int64
+		err := db.QueryRow("SELECT id FROM votes WHERE user_id = ? AND comment_id = ?", session.ID, commentID).Scan(&existingVoteID)
+
+		if err == sql.ErrNoRows {
+			_, err = db.Exec("INSERT INTO votes (user_id, comment_id, vote_value) VALUES (?, ?, ?)", session.ID, commentID, value)
+		} else if err == nil {
+			_, err = db.Exec("UPDATE votes SET vote_value = ? WHERE id = ?", value, existingVoteID)
+		}
 
 		if err != nil {
 			log.Printf("Vote Error (Comment): %v", err)

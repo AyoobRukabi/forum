@@ -17,7 +17,11 @@
 
     {{range .Posts}}
     <article class="post-card">
-        <div class="category-tag">{{.CategoryName}}</div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px;">
+            {{range .Categories}}
+                <div class="category-tag" style="margin-bottom: 0;">{{.}}</div>
+            {{end}}
+        </div>
 
         <a href="/post/view?id={{.ID}}" style="text-decoration: none; color: inherit;">
             <h3 class="post-title">{{.Title}}</h3>

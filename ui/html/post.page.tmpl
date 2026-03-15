@@ -6,7 +6,12 @@
 <a href="/feed" class="back-link">← Back to Feed</a>
 
 <article class="post-card" style="margin-bottom: 50px;">
-    <div class="category-tag">{{.Post.CategoryName}}</div>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px;">
+        {{range .Post.Categories}}
+            <div class="category-tag" style="margin-bottom: 0;">{{.}}</div>
+        {{end}}
+    </div>
+
     <h2 class="post-title">{{.Post.Title}}</h2>
     
     <div class="post-byline">
@@ -25,7 +30,7 @@
 
     <div class="react-bar">
         {{if .AuthenticatedUser}}
-            <form action="/post/vote" method="POST" style="display: flex; gap: 15px;">
+            <form action="/post/vote" method="POST" style="display: flex; gap: 15px; margin: 0;">
                 <input type="hidden" name="csrf_token" value="{{.AuthenticatedUser.CSRFToken}}">
                 <input type="hidden" name="post_id" value="{{.Post.ID}}">
                 <button type="submit" name="value" value="1" class="react-btn">👍 {{.Post.Likes}}</button>
@@ -60,7 +65,9 @@
     {{end}}
 
     {{range .Comments}}
-    <div class="comment-node" style="position: relative; margin-bottom: 30px;">
+    <div class="comment-node">
+        {{if .Replies}}<div class="comment-thread-line"></div>{{end}}
+
         <div class="post-card" style="padding: 25px; border-left: 4px solid var(--accent-primary);">
             <div class="post-byline" style="margin-bottom: 15px; border-bottom: none;">
                 {{if .AvatarPath}}
@@ -78,14 +85,25 @@
 
             <div style="display: flex; gap: 20px; align-items: center;">
                 {{if $.AuthenticatedUser}}
+                    <form action="/comment/vote" method="POST" style="display: flex; gap: 10px; margin: 0;">
+                        <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
+                        <input type="hidden" name="comment_id" value="{{.ID}}">
+                        <button type="submit" name="value" value="1" class="react-btn">👍 {{.Likes}}</button>
+                        <button type="submit" name="value" value="-1" class="react-btn">👎 {{.Dislikes}}</button>
+                    </form>
+
                     <button class="react-btn" style="color: var(--accent-primary); font-weight: 700; font-size: 0.85rem;" onclick="document.getElementById('reply-form-{{.ID}}').style.display='block'">↩ REPLY</button>
+                    
                     {{if eq $.AuthenticatedUser.ID .AuthorID}}
-                        <form action="/comment/delete" method="POST" onsubmit="return confirm('Delete this comment?');">
+                        <form action="/comment/delete" method="POST" onsubmit="return confirm('Delete this comment?');" style="margin-left: auto;">
                             <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
                             <input type="hidden" name="comment_id" value="{{.ID}}">
                             <button type="submit" class="react-btn text-danger" style="font-size: 0.85rem;">🗑 DELETE</button>
                         </form>
                     {{end}}
+                {{else}}
+                    <span class="react-btn">👍 {{.Likes}}</span>
+                    <span class="react-btn">👎 {{.Dislikes}}</span>
                 {{end}}
             </div>
 
@@ -104,7 +122,7 @@
         </div>
 
         {{if .Replies}}
-        <div style="margin-left: 50px; margin-top: 20px; border-left: 2px solid var(--border-light); padding-left: 25px;">
+        <div class="replies-container">
             {{range .Replies}}
             <div class="post-card" style="padding: 15px 20px; margin-bottom: 15px; background: rgba(44, 36, 27, 0.02);">
                 <div class="post-byline" style="margin-bottom: 10px; border-bottom: none;">
@@ -118,17 +136,29 @@
                         <span class="post-date" style="font-size: 0.7rem;">{{.CreatedAt}}</span>
                     </div>
                 </div>
-                <p style="font-size: 0.95rem; line-height: 1.5; color: #4A3E31;">{{.Content}}</p>
+                <p style="font-size: 0.95rem; line-height: 1.5; color: #4A3E31; margin-bottom: 15px;">{{.Content}}</p>
                 
-                {{if $.AuthenticatedUser}}
-                    {{if eq $.AuthenticatedUser.ID .AuthorID}}
-                        <form action="/comment/delete" method="POST" style="margin-top: 10px;" onsubmit="return confirm('Delete this reply?');">
+                <div style="display: flex; gap: 15px; align-items: center;">
+                    {{if $.AuthenticatedUser}}
+                        <form action="/comment/vote" method="POST" style="display: flex; gap: 10px; margin: 0;">
                             <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
                             <input type="hidden" name="comment_id" value="{{.ID}}">
-                            <button type="submit" class="react-btn text-danger" style="font-size: 0.75rem;">🗑 DELETE</button>
+                            <button type="submit" name="value" value="1" class="react-btn" style="font-size: 0.8rem;">👍 {{.Likes}}</button>
+                            <button type="submit" name="value" value="-1" class="react-btn" style="font-size: 0.8rem;">👎 {{.Dislikes}}</button>
                         </form>
+
+                        {{if eq $.AuthenticatedUser.ID .AuthorID}}
+                            <form action="/comment/delete" method="POST" onsubmit="return confirm('Delete this reply?');" style="margin-left: auto;">
+                                <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
+                                <input type="hidden" name="comment_id" value="{{.ID}}">
+                                <button type="submit" class="react-btn text-danger" style="font-size: 0.75rem;">🗑 DELETE</button>
+                            </form>
+                        {{end}}
+                    {{else}}
+                        <span class="react-btn" style="font-size: 0.8rem;">👍 {{.Likes}}</span>
+                        <span class="react-btn" style="font-size: 0.8rem;">👎 {{.Dislikes}}</span>
                     {{end}}
-                {{end}}
+                </div>
             </div>
             {{end}}
         </div>
