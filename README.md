@@ -1,5 +1,5 @@
 ```{=html}
-![Literary Lions Book Club](docs/header.gif)
+![Literary Lions Book Club](https://gitea.kood.tech/abderahmanenouari/forum/raw/branch/main/docs/header.gif)
 ```
 # 📚 Literary Lions Forum
 
