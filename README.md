@@ -1,8 +1,6 @@
-```{=html}
-<p align="center">
-  <img src="docs/header.gif" alt="Literary Lions Book Club" width="100%">
-</p>
-```
+
+![Literary Lions Book Club](https://gitea.kood.tech/abderahmanenouari/forum/raw/branch/main/docs/header.gif)
+
 # 📚 Literary Lions Forum
 
 ![Go](https://img.shields.io/badge/Go-1.22-blue)
@@ -26,18 +24,6 @@ strong understanding of:
 -   Relational database design
 -   Secure web development
 -   Containerized deployment
-
-------------------------------------------------------------------------
-
-# 🎬 System Demo
-
-```{=html}
-<p align="center">
-```
-`<img src="docs/demo.gif" alt="System Demo" width="85%">`{=html}
-```{=html}
-</p>
-```
 
 ------------------------------------------------------------------------
 
