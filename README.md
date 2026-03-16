@@ -1,6 +1,5 @@
-```{=html}
+
 ![Literary Lions Book Club](https://gitea.kood.tech/abderahmanenouari/forum/raw/branch/main/docs/header.gif)
-```
 # 📚 Literary Lions Forum
 
 ![Go](https://img.shields.io/badge/Go-1.22-blue)
