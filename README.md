@@ -1,8 +1,6 @@
 ```{=html}
 <p align="center">
-```
-`<img src="docs/header.png" alt="Literary Lions Book Club" width="100%">`{=html}
-```{=html}
+  <img src="docs/header.gif" alt="Literary Lions Book Club" width="100%">
 </p>
 ```
 # 📚 Literary Lions Forum
