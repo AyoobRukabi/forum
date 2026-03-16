@@ -1,0 +1,19 @@
+{{template "base" .}}
+
+{{define "title"}}Error {{.ErrorCode}}{{end}}
+
+{{define "main"}}
+<div class="post-card" style="text-align: center; padding: 80px 40px; margin-top: 40px;">
+    <h1 style="font-size: 6rem; color: var(--brand-color); margin-bottom: 10px;">{{.ErrorCode}}</h1>
+    <h2 style="font-size: 2rem; color: var(--text-dark); margin-bottom: 20px;">
+        {{if eq .ErrorCode 404}}Page Not Found
+        {{else if eq .ErrorCode 400}}Bad Request
+        {{else if eq .ErrorCode 403}}Forbidden Access
+        {{else}}Server Error{{end}}
+    </h2>
+    <p style="font-size: 1.1rem; color: var(--text-muted); margin-bottom: 40px; font-family: 'Inter', sans-serif;">
+        {{.ErrorMessage}}
+    </p>
+    <a href="/feed" class="btn-primary" style="display: inline-block;">Return to the Library</a>
+</div>
+{{end}}

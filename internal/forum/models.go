@@ -15,7 +15,7 @@ func FormatDate(raw string) string {
 			return strings.Split(raw, "T")[0]
 		}
 	}
-	return t.Format("Jan 02, 2006")
+	return t.Format("Jan 02, 2006 at 03:04 PM")
 }
 
 type TemplateData struct {
@@ -25,6 +25,7 @@ type TemplateData struct {
 	Comments          []Comment
 	AuthenticatedUser *middleware.UserSession
 	ErrorMessage      string
+	ErrorCode         int // QA FIX: Added to support graceful error pages
 	CSRFToken         string
 	Sort              string
 	SearchQuery       string
@@ -47,7 +48,7 @@ type Post struct {
 	AvatarPath string
 	Title      string
 	Content    string
-	Categories []string // Changed to a slice of strings for multiple tags
+	Categories []string
 	Likes      int
 	Dislikes   int
 	CreatedAt  string

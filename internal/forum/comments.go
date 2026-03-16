@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"literary-lions/internal/middleware"
 )
@@ -46,12 +47,10 @@ func GetCommentsByPostID(db *sql.DB, userID, postID int64) ([]Comment, error) {
 
 	commentMap := make(map[int64]*Comment)
 
-	// Pass 1: Put all comments in a map for easy parent lookup
 	for i := range allComments {
 		commentMap[allComments[i].ID] = &allComments[i]
 	}
 
-	// Pass 2: Attach children to parents inside the map
 	for i := range allComments {
 		if allComments[i].ParentID != nil {
 			if parent, exists := commentMap[*allComments[i].ParentID]; exists {
@@ -60,7 +59,6 @@ func GetCommentsByPostID(db *sql.DB, userID, postID int64) ([]Comment, error) {
 		}
 	}
 
-	// Pass 3: Gather the root comments AFTER the tree is built
 	var threadedComments []Comment
 	for i := range allComments {
 		if allComments[i].ParentID == nil {
@@ -85,7 +83,8 @@ func CommentCreateHandler(db *sql.DB) http.HandlerFunc {
 		session := val.(*middleware.UserSession)
 
 		if r.FormValue("csrf_token") != session.CSRFToken {
-			http.Error(w, "Forbidden", 403)
+			// QA FIX: Graceful 403
+			RenderError(w, r, http.StatusForbidden, "Invalid security token. Please try submitting again.")
 			return
 		}
 
@@ -100,7 +99,12 @@ func CommentCreateHandler(db *sql.DB) http.HandlerFunc {
 			}
 		}
 
-		if content == "" {
+		if strings.TrimSpace(content) == "" {
+			redirectURL := r.Header.Get("Referer")
+			if redirectURL == "" {
+				redirectURL = "/post/view?id=" + strconv.FormatInt(postID, 10)
+			}
+			http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 			return
 		}
 
@@ -109,7 +113,8 @@ func CommentCreateHandler(db *sql.DB) http.HandlerFunc {
 
 		if err != nil {
 			log.Printf("Comment Creation Error: %v", err)
-			http.Error(w, "Internal Server Error", 500)
+			// QA FIX: Graceful 500
+			RenderError(w, r, http.StatusInternalServerError, "Failed to publish your comment. The library scribes are looking into it.")
 			return
 		}
 

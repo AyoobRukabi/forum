@@ -40,7 +40,7 @@
         </div>
         
         <div class="post-body">
-            {{.Content}}
+             {{.Content}}
         </div>
 
         <div class="react-bar">
@@ -48,22 +48,18 @@
             <form action="/post/vote" method="POST" style="display: flex; gap: 15px;">
                 <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
                 <input type="hidden" name="post_id" value="{{.ID}}">
-                <button type="submit" name="value" value="1" class="react-btn">
-                    <img src="/static/assets/like.png" class="react-icon" alt="Like"> {{.Likes}}
-                </button>
-                <button type="submit" name="value" value="-1" class="react-btn">
-                    <img src="/static/assets/dislike.png" class="react-icon" alt="Dislike"> {{.Dislikes}}
-                </button>
+                <button type="submit" name="value" value="1" class="react-btn">👍 {{.Likes}}</button>
+                <button type="submit" name="value" value="-1" class="react-btn">👎 {{.Dislikes}}</button>
             </form>
             {{else}}
             <div style="display: flex; gap: 15px;">
-                <span class="react-btn"><img src="/static/assets/like.png" class="react-icon" alt="Like"> {{.Likes}}</span>
-                <span class="react-btn"><img src="/static/assets/dislike.png" class="react-icon" alt="Dislike"> {{.Dislikes}}</span>
+                <span class="react-btn">👍 {{.Likes}}</span>
+                <span class="react-btn">👎 {{.Dislikes}}</span>
             </div>
             {{end}}
             
             <a href="/post/view?id={{.ID}}" class="react-btn" style="text-decoration: none;">
-                <img src="/static/assets/message.png" class="react-icon" alt="Discuss"> Discuss
+                💬 Discuss
             </a>
 
             {{if $.AuthenticatedUser}}
@@ -71,7 +67,7 @@
                 <form action="/post/delete" method="POST" style="margin-left: auto;" onsubmit="return confirm('Delete this story completely?');">
                     <input type="hidden" name="csrf_token" value="{{$.AuthenticatedUser.CSRFToken}}">
                     <input type="hidden" name="post_id" value="{{.ID}}">
-                    <button type="submit" class="react-btn text-danger">🗑 Delete</button>
+                    <button type="submit" class="react-btn text-danger">🗑️ Delete</button>
                 </form>
                 {{end}}
             {{end}}

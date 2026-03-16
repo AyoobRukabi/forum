@@ -136,6 +136,12 @@ func CreatePostHandler(db *sql.DB) http.HandlerFunc {
 			content := r.FormValue("content")
 			categoryStrs := r.Form["categories"]
 
+			// QA FIX: Block empty titles or content (including just spaces)
+			if strings.TrimSpace(title) == "" || strings.TrimSpace(content) == "" {
+				http.Redirect(w, r, "/post/create", http.StatusSeeOther)
+				return
+			}
+
 			tx, _ := db.Begin()
 			res, _ := tx.Exec("INSERT INTO posts (author_id, title, content) VALUES (?, ?, ?)", session.ID, title, content)
 			postID, _ := res.LastInsertId()

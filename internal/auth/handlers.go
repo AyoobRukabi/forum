@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"literary-lions/internal/forum"
@@ -27,9 +28,18 @@ func SignupHandler(db *sql.DB) http.HandlerFunc {
 		email := r.FormValue("email")
 		password := r.FormValue("password")
 
+		// QA FIX: Strictly prevent blank spaces bypassing HTML requirements
+		if strings.TrimSpace(username) == "" || strings.TrimSpace(email) == "" || strings.TrimSpace(password) == "" {
+			forum.RenderTemplate(w, r, "signup.page.tmpl", forum.TemplateData{
+				ErrorMessage: "All fields are required and cannot be blank.",
+			})
+			return
+		}
+
 		hash, err := HashPassword(password)
 		if err != nil {
-			http.Error(w, "Security Error", 500)
+			// QA FIX: Graceful 500
+			forum.RenderError(w, r, http.StatusInternalServerError, "A critical error occurred while securing your password.")
 			return
 		}
 
@@ -68,7 +78,8 @@ func LoginHandler(db *sql.DB) http.HandlerFunc {
 
 		token, err := CreateSession(db, id)
 		if err != nil {
-			http.Error(w, "Session Error", 500)
+			// QA FIX: Graceful 500
+			forum.RenderError(w, r, http.StatusInternalServerError, "Failed to create a session token. The library is currently unavailable.")
 			return
 		}
 
@@ -181,7 +192,8 @@ func DeleteAccountHandler(db *sql.DB) http.HandlerFunc {
 		session := val.(*middleware.UserSession)
 
 		if r.FormValue("csrf_token") != session.CSRFToken {
-			http.Error(w, "Forbidden", 403)
+			// QA FIX: Graceful 403
+			forum.RenderError(w, r, http.StatusForbidden, "Invalid security token. Please try again.")
 			return
 		}
 
@@ -197,7 +209,8 @@ func ViewPostHandler(db *sql.DB) http.HandlerFunc {
 		idStr := r.URL.Query().Get("id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
 		if err != nil {
-			http.NotFound(w, r)
+			// QA FIX: Graceful 404
+			forum.RenderError(w, r, http.StatusNotFound, "We couldn't find the story you're looking for.")
 			return
 		}
 
@@ -212,7 +225,8 @@ func ViewPostHandler(db *sql.DB) http.HandlerFunc {
 
 		post, err := forum.GetPostByID(db, uid, id)
 		if err != nil {
-			http.NotFound(w, r)
+			// QA FIX: Graceful 404
+			forum.RenderError(w, r, http.StatusNotFound, "This manuscript may have been deleted or never existed.")
 			return
 		}
 		comments, _ := forum.GetCommentsByPostID(db, uid, id)

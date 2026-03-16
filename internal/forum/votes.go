@@ -22,28 +22,32 @@ func PostVoteHandler(db *sql.DB) http.HandlerFunc {
 		session := val.(*middleware.UserSession)
 
 		if r.FormValue("csrf_token") != session.CSRFToken {
-			http.Error(w, "Forbidden", 403)
+			// QA FIX: Graceful 403
+			RenderError(w, r, http.StatusForbidden, "Invalid security token. Please try again.")
 			return
 		}
 
 		postID, _ := strconv.ParseInt(r.FormValue("post_id"), 10, 64)
 		value, _ := strconv.Atoi(r.FormValue("value"))
 
-		// FOOLPROOF GO LOGIC: Check if vote exists first, bypassing SQLite NULL issues
 		var existingVoteID int64
-		err := db.QueryRow("SELECT id FROM votes WHERE user_id = ? AND post_id = ?", session.ID, postID).Scan(&existingVoteID)
+		var existingVoteValue int
+		err := db.QueryRow("SELECT id, vote_value FROM votes WHERE user_id = ? AND post_id = ?", session.ID, postID).Scan(&existingVoteID, &existingVoteValue)
 
 		if err == sql.ErrNoRows {
-			// Vote does not exist, insert a new one
 			_, err = db.Exec("INSERT INTO votes (user_id, post_id, vote_value) VALUES (?, ?, ?)", session.ID, postID, value)
 		} else if err == nil {
-			// Vote exists, update the value
-			_, err = db.Exec("UPDATE votes SET vote_value = ? WHERE id = ?", value, existingVoteID)
+			if existingVoteValue == value {
+				_, err = db.Exec("DELETE FROM votes WHERE id = ?", existingVoteID)
+			} else {
+				_, err = db.Exec("UPDATE votes SET vote_value = ? WHERE id = ?", value, existingVoteID)
+			}
 		}
 
-		if err != nil {
+		if err != nil && err != sql.ErrNoRows {
 			log.Printf("Vote Error (Post): %v", err)
-			http.Error(w, "Internal Server Error", 500)
+			// QA FIX: Graceful 500
+			RenderError(w, r, http.StatusInternalServerError, "Failed to register your reaction. Please try again.")
 			return
 		}
 
@@ -64,7 +68,8 @@ func CommentVoteHandler(db *sql.DB) http.HandlerFunc {
 		session := val.(*middleware.UserSession)
 
 		if r.FormValue("csrf_token") != session.CSRFToken {
-			http.Error(w, "Forbidden", 403)
+			// QA FIX: Graceful 403
+			RenderError(w, r, http.StatusForbidden, "Invalid security token. Please try again.")
 			return
 		}
 
@@ -72,17 +77,23 @@ func CommentVoteHandler(db *sql.DB) http.HandlerFunc {
 		value, _ := strconv.Atoi(r.FormValue("value"))
 
 		var existingVoteID int64
-		err := db.QueryRow("SELECT id FROM votes WHERE user_id = ? AND comment_id = ?", session.ID, commentID).Scan(&existingVoteID)
+		var existingVoteValue int
+		err := db.QueryRow("SELECT id, vote_value FROM votes WHERE user_id = ? AND comment_id = ?", session.ID, commentID).Scan(&existingVoteID, &existingVoteValue)
 
 		if err == sql.ErrNoRows {
 			_, err = db.Exec("INSERT INTO votes (user_id, comment_id, vote_value) VALUES (?, ?, ?)", session.ID, commentID, value)
 		} else if err == nil {
-			_, err = db.Exec("UPDATE votes SET vote_value = ? WHERE id = ?", value, existingVoteID)
+			if existingVoteValue == value {
+				_, err = db.Exec("DELETE FROM votes WHERE id = ?", existingVoteID)
+			} else {
+				_, err = db.Exec("UPDATE votes SET vote_value = ? WHERE id = ?", value, existingVoteID)
+			}
 		}
 
-		if err != nil {
+		if err != nil && err != sql.ErrNoRows {
 			log.Printf("Vote Error (Comment): %v", err)
-			http.Error(w, "Internal Server Error", 500)
+			// QA FIX: Graceful 500
+			RenderError(w, r, http.StatusInternalServerError, "Failed to register your reaction. Please try again.")
 			return
 		}
 

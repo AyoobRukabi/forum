@@ -47,7 +47,8 @@ func main() {
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
-			http.NotFound(w, r)
+			// QA FIX: Graceful 404 Error instead of plain text
+			forum.RenderError(w, r, http.StatusNotFound, "The parchment you are looking for has been lost to the ages.")
 			return
 		}
 		if val := r.Context().Value(middleware.UserKey); val != nil {
