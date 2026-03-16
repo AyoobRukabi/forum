@@ -196,14 +196,9 @@ across different machines.
 
 # 📊 Entity Relationship Diagram
 
-```{=html}
 <p align="center">
-```
-`<img src="docs/erd.png" width="80%">`{=html}
-```{=html}
+  <img src="docs/erd.png" alt="Entity Relationship Diagram" width="80%">
 </p>
-```
-
 ------------------------------------------------------------------------
 
 # 📁 Project Structure
