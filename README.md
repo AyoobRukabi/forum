@@ -1,7 +1,7 @@
 
 ![Literary Lions Book Club](https://gitea.kood.tech/abderahmanenouari/forum/raw/branch/main/docs/header.gif)
-a
- Literary Lions Forum
+
+# 📚 Literary Lions Forum
 
 ![Go](https://img.shields.io/badge/Go-1.22-blue)
 ![SQLite](https://img.shields.io/badge/Database-SQLite-lightgrey)
