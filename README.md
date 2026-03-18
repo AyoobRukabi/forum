@@ -33,7 +33,7 @@ strong understanding of:
 
 ``` bash
 git clone https://gitea.kood.tech/abderahmanenouari/forum.git
-cd literary-lions
+cd forum
 ```
 
 ## Run Locally
